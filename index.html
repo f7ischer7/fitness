@@ -548,7 +548,9 @@ let npCache={k:'',r:null};
 // Preise CHF pro kg: migros.ch am 14.12.2026, jeweils guenstiges passendes Produkt. Geschaetzt: Skyr, Gemuese und alles nur aus der Vorlage ohne Qualitaets-Regeln
 const PR={'Ei':8.8,'Vollkornbrot':7.8,'Tomate':2.5,'Butter':14,'Magerquark':2.6,'Haferflocken':1.4,'Beeren':5.1,'Mandeln':10,'Hüttenkäse':9.3,'Skyr':7,'Banane':2.5,'Rindshuft (roh)':59,'Kartoffeln':1.6,'Gemüse':5,'Pouletbrust (roh)':15,'Reis (roh)':3,'Olivenöl':8.8,'Rindsleber (roh)':10.5,'Salat':5,'Spinat':4,'Apfel':2.6,'Trockenfleisch':75,'Hartkäse':17,'Lachs':23.8,'Brokkoli':3.6,'Weisser Fisch':22.4,'Rindssteak (roh)':50,'Süsskartoffeln':6.9,'Leinöl':21,'Trutenbrust (roh)':19.7,'Müesli':6,'Erdnussbutter':10,'Gurke':4,'Avocado':10,'Tofu':10,'Vollkornteigwaren (roh)':3.5,'Tomatensauce':4,'Linsen (roh)':5,'Feta':15,'Proteinpulver':35,'Reiswaffel':10,'Quinoa':9};
 const dayOff=()=>(new Date(S.foodDay+'T12:00').getDay()+6)%7;
+const PMM=()=>FOODS.filter(f=>f.n.startsWith('Prep My Meal: '));
 function npList(si){const np=S.cfg.np||{},no=np.no||[],ok=t=>!t.it.some(i=>no.includes(i[0]));
+  if((si===1&&np.pmm)||(si===2&&np.pmm==='b')){const l=PMM().filter(f=>!no.includes(f.n)).map(f=>({it:[[f.n,100,'x']]}));if(l.length)return l}
   let l=(npQ()?NTQ:NT)[si].filter(ok);
   if(!l.length)l=[...NTQ[si],...NT[si]].filter(ok);
   if(!l.length)l=(npQ()?NTQ:NT)[si];
@@ -559,27 +561,31 @@ function npSheet(){const np=S.cfg.np||{},no=np.no||[],g=S.cfg.goals,o=(k,on,t)=>
   <p class="small mut">Die App stellt für jeden Tag vier Mahlzeiten zusammen und rechnet die Mengen auf deine Ziele (${nf(g.kcal||0,0)} kcal · P ${nf(g.p||0,0)} · KH ${nf(g.kh||0,0)} · F ${nf(g.f||0,0)}). Ziele änderst du im Reiter «Plan».</p>
   <p style="margin-top:14px"><b>So soll der Plan sein</b></p>
   <div class="chips">${o('q',npQ(),'Qualitäts-Regeln')}${o('cheap',np.cheap,'Möglichst günstig')}</div>
+  <p style="margin-top:14px"><b>Fertiggerichte von Prep My Meal</b></p><p class="small mut">Geliefert, nur aufwärmen. CHF 14.28 pro Gericht in der 12er-Box. Die App rechnet Frühstück und Zwischenmahlzeit passend dazu.</p>
+  <div class="chips">${[['','Keine'],['m','Zum Mittagessen'],['b','Mittag und Abend']].map(([v,t])=>`<button class="chip ${(np.pmm||'')===v?'on':''}" data-act="nppmm" data-v="${v}">${t}</button>`).join('')}</div>
   <p style="margin-top:14px"><b>Das mag ich nicht</b></p><p class="small mut">Antippen, dann kommt es in keinem Gericht mehr vor.</p>
   <div class="chips">${npFoods().map(n=>`<button class="chip ${no.includes(n)?'no':''}" data-act="npno" data-n="${esc(n)}">${esc(n.replace(' (roh)',''))}</button>`).join('')}</div>
+  ${np.pmm?`<p class="small mut" style="margin-top:10px">Gerichte von Prep My Meal:</p><div class="chips">${PMM().map(f=>`<button class="chip ${no.includes(f.n)?'no':''}" data-act="npno" data-n="${esc(f.n)}">${esc(f.n.slice(14))}</button>`).join('')}</div>`:''}
   <button class="btn pri big" data-act="npgo" style="margin-top:16px">Plan erstellen</button>`)}
 function weekList(){const m=new Map();for(let o=0;o<7;o++)for(const [,it] of genNplan(o))for(const i of it){const e=m.get(i.n)||{n:i.n,gr:0,c:0};e.gr+=i.gr;e.c+=i.c;m.set(i.n,e)}
-  return [...m.values()].sort((a,b)=>b.c-a.c).map(e=>({...e,amt:e.n==='Ei'?Math.round(e.gr/60)+' Stk':e.gr>=1000?nf(e.gr/1000,1)+' kg':Math.round(e.gr)+' g'}))}
+  return [...m.values()].sort((a,b)=>b.c-a.c).map(e=>({...e,amt:e.n.startsWith('Prep My Meal')?Math.round(e.gr/100)+' ×':e.n==='Ei'?Math.round(e.gr/60)+' Stk':e.gr>=1000?nf(e.gr/1000,1)+' kg':Math.round(e.gr)+' g'}))}
 function weekSheet(){const l=weekList(),tot=l.reduce((a,e)=>a+e.c,0);
   sheet(`<div class="hd"><h2 style="margin:0">Wocheneinkauf</h2><button class="x" data-act="close" aria-label="Schliessen">×</button></div>
   <p class="small mut">Alles für 7 Tage nach deinem Plan, rund CHF ${nf(tot,0)} (Migros-Preise, Stand 14.12.2026). Tippen öffnet das Produkt in der Migros-Suche, dort legst du es in den Warenkorb.</p>
   <button class="btn" data-act="npcopy" style="margin-top:10px">Liste kopieren</button>
-  <div class="list" style="margin-top:12px">${l.map(e=>`<a class="row" style="color:inherit;text-decoration:none" target="_blank" rel="noopener" href="https://www.migros.ch/de/search?query=${encodeURIComponent(e.n.replace(' (roh)',''))}"><div class="grow"><b>${esc(e.amt)} ${esc(e.n.replace(' (roh)',''))}</b><p class="small mut">ca. CHF ${e.c.toFixed(2)}</p></div><span>Migros ›</span></a>`).join('')}</div>`)}
+  <div class="list" style="margin-top:12px">${l.map(e=>`<a class="row" style="color:inherit;text-decoration:none" target="_blank" rel="noopener" href="${e.n.startsWith('Prep My Meal')?'https://prepmymeal.ch/products/ch-meal-box?variant=12+Meals':'https://www.migros.ch/de/search?query='+encodeURIComponent(e.n.replace(' (roh)',''))}"><div class="grow"><b>${esc(e.amt)} ${esc(e.n.replace(' (roh)',''))}</b><p class="small mut">ca. CHF ${e.c.toFixed(2)}</p></div><span>${e.n.startsWith('Prep My Meal')?'Bestellen':'Migros'} ›</span></a>`).join('')}</div>`)}
 function genNplan(off){
   const g=S.cfg.goals,np=S.cfg.np||{},pick=np.pick||[0,0,0,0];if(off==null)off=dayOff();
-  const key=JSON.stringify([g.kcal,g.p,g.kh,g.f,pick,npQ(),np.no,!!np.cheap,off]);if(npCache.k===key)return npCache.r;
+  const key=JSON.stringify([g.kcal,g.p,g.kh,g.f,pick,npQ(),np.no,!!np.cheap,np.pmm,off]);if(npCache.k===key)return npCache.r;
   const SI=[0,1,3,2];let res;
-  if(np.cheap){const l=npCheapest();res=l[(pick[0]+off)%l.length][1]} // die drei guenstigsten Tage wechseln sich ab
+  if(np.cheap){const l=npCheapest(off);res=l[(pick[0]+off)%l.length][1]} // die drei guenstigsten Tage wechseln sich ab
   else res=npSolve(SI.map((si,k)=>{const l=npList(si);return [si,l[(pick[k]+off)%l.length].it]}));
   npCache={k:key,r:res};return res;
 }
 let npRank={k:'',l:[]};
-function npCheapest(){const g=S.cfg.goals,np=S.cfg.np||{},base=JSON.stringify([g.kcal,g.p,g.kh,g.f,npQ(),np.no]),SI=[0,1,3,2]; // alle Kombinationen rechnen
-  if(npRank.k!==base){const L=SI.map(npList),all=[];for(const a of L[0])for(const b of L[1])for(const c of L[2])for(const d of L[3]){const r=npSolve([a,b,c,d].map((t,k)=>[SI[k],t.it]));all.push([r.reduce((x,[,it])=>x+it.reduce((y,i)=>y+i.c,0),0),r])}
+function npCheapest(off){const g=S.cfg.goals,np=S.cfg.np||{},pick=np.pick||[0,0,0,0],SI=[0,1,3,2];if(off==null)off=dayOff();const base=JSON.stringify([g.kcal,g.p,g.kh,g.f,npQ(),np.no,np.pmm,np.pmm?[pick,off]:0]); // alle Kombinationen rechnen
+  if(npRank.k!==base){const L=SI.map((si,k)=>{const l=npList(si);return np.pmm&&(si===1||(si===2&&np.pmm==='b'))?[l[(pick[k]+off)%l.length]]:l}),all=[]; // Fertiggerichte kosten alle gleich: sie wechseln reihum
+    for(const a of L[0])for(const b of L[1])for(const c of L[2])for(const d of L[3]){const r=npSolve([a,b,c,d].map((t,k)=>[SI[k],t.it]));all.push([r.reduce((x,[,it])=>x+it.reduce((y,i)=>y+i.c,0),0),r])}
     npRank={k:base,l:all.sort((x,y)=>x[0]-y[0]).slice(0,3)}}
   return npRank.l}
 function vSpar(all,cost){const np=S.cfg.np||{},top=all.flatMap(([,it])=>it).sort((a,b)=>b.c-a.c)[0],min=npCheapest()[0][0];
@@ -599,7 +605,7 @@ function npSolve(slots){const g=S.cfg.goals;
   sc=sc.map(x=>isFinite(x)?Math.min(3,Math.max(0.3,x)):1);
   const res=slots.map(([si,it])=>[si,it.map(([n,gr,r])=>{const f=FBN(n);let q=r==='x'?gr:gr*sc[R[r]];
     let lab;if(f.st&&f.st<=120&&n!=='Banane'&&n!=='Apfel'){const k=Math.max(1,Math.round(q/f.st));q=k*f.st;lab=k+' Stk'}else{q=Math.max(5,Math.round(q/5)*5);lab=q+' g'}
-    const m=q/100;return {n,gr:q,c:q/1000*(PR[n]||10),g:lab,kcal:Math.round(f.k*m),p:+(f.p*m).toFixed(1),kh:+(f.kh*m).toFixed(1),f:+(f.f*m).toFixed(1)}})]);
+    const m=q/100;return {n,gr:q,c:n.startsWith('Prep My Meal')?14.28*q/100:q/1000*(PR[n]||10),g:lab,kcal:Math.round(f.k*m),p:+(f.p*m).toFixed(1),kh:+(f.kh*m).toFixed(1),f:+(f.f*m).toFixed(1)}})]);
   return res;
 }
 function planItems(si){return (genNplan().find(r=>r[0]===si)||[,[]])[1].map(({n,g,kcal,p,kh,f})=>({n,g,kcal,p,kh,f}))}
@@ -609,6 +615,7 @@ function vMplan(SL){const all=genNplan(),sum=k=>all.reduce((a,[,it])=>a+it.reduc
   <div class="chips"><button class="chip" data-act="npmix">↻ Andere Gerichte</button><button class="chip" data-act="npsheet">Anpassen</button><button class="chip" data-act="npweek">Wocheneinkauf</button></div>
   ${all.map(([si,it])=>{const k=it.reduce((a,i)=>a+i.kcal,0),pp=it.reduce((a,i)=>a+i.p,0);return `<div class="slot"><div class="sh"><b>${SL[si]}</b><span class="mut">${nf(k,0)} kcal · P ${nf(pp,0)}</span><button class="btn sm pri" data-act="mplan" data-s="${si}">Gegessen</button></div><ul>${it.map(i=>`<li>${esc(i.g)} ${esc(i.n)}</li>`).join('')}</ul>${npQ()&&pp<30?'<p class="small" style="color:var(--acc2)">Unter 30 g Protein: mit Quark, Ei oder Fleisch ergänzen.</p>':''}</div>`}).join('')}
   ${npQ()?`<ul class="small mut" style="margin:8px 0 0 18px"><li>Protein zuerst: Milchprodukte, Eier, Fleisch, Fisch. Pflanzliches nur als Ergänzung.</li><li>Jede Mahlzeit 30 bis 40 g Protein, dazu gutes Fett. Kein Dauersnacken.</li><li>Braten in Butter oder Bratbutter. Öl (Oliven, Lein) nur kalt darüber.</li><li>Kohlenhydrate rund ums Training und nie allein essen.</li><li>Einmal pro Woche Leber («Andere Gerichte» bringt sie am Mittag).</li></ul>`:''}
+  ${np.pmm?'<p class="small mut" style="margin-top:8px">Mit Fertiggerichten von Prep My Meal: bequem, aber nicht nach den Qualitäts-Regeln gekocht. Die übrigen Mahlzeiten gleichen Protein, Kohlenhydrate und Fett so gut wie möglich aus.</p>':''}
   ${vSpar(all,sum('c'))}
   <p class="small mut">Mengen roh gewogen, wo «roh» steht. Ändern sich deine Ziele, rechnet der Plan neu.</p></details>`}
 
@@ -881,7 +888,26 @@ const FOODS=[
 ['Sardinen (Dose)','sardinen|sardine|makrele',200,24,0,11,90,0],
 ['Bratbutter','bratbutter|ghee|butterschmalz|schmalz',880,0.3,0,98,10,0],
 ['Leinöl','leinoel|macadamiaoel|schwarzkuemmeloel|traubenkernoel',900,0,0,100,10,0],
-['Knochenbrühe','knochenbruehe|bouillon|bruehe',15,3,0.3,0.2,250,0]
+['Knochenbrühe','knochenbruehe|bouillon|bruehe',15,3,0.3,0.2,250,0],
+// Fertiggerichte prepmymeal.ch, Stand 14.12.2026: Werte pro Gericht (100 = 1 Portion), CHF 14.28 pro Gericht in der 12er-Box
+['Prep My Meal: Athletes Line Hähnchen Reis Brokkoli','prep my meal|prepmymeal|pmm',545,41,86,4,100,100],
+['Prep My Meal: Athletes Line Urs Kalecinski','prep my meal|prepmymeal|pmm',540,54,63,7,100,100],
+['Prep My Meal: Athletes Line Rinderstreifen','prep my meal|prepmymeal|pmm',482,50,43,9,100,100],
+['Prep My Meal: Athletes Line Alex Kukla','prep my meal|prepmymeal|pmm',385,48,23,11,100,100],
+['Prep My Meal: Süsskartoffel Hähnchen Bowl','prep my meal|prepmymeal|pmm',515,55,30,18,100,100],
+['Prep My Meal: Hähnchen mit Gemüse und Käse','prep my meal|prepmymeal|pmm',504,56,19,21,100,100],
+['Prep My Meal: Hähnchen mit Käse überbacken','prep my meal|prepmymeal|pmm',488,52,18,23,100,100],
+['Prep My Meal: Hähnchen im Kokosmantel','prep my meal|prepmymeal|pmm',465,45,35,15,100,100],
+['Prep My Meal: Hähnchen nach Döner-Art','prep my meal|prepmymeal|pmm',597,46,56,20,100,100],
+['Prep My Meal: Tikka Masala','prep my meal|prepmymeal|pmm',630,46,60,22,100,100],
+['Prep My Meal: Protein Pasta alla Panna','prep my meal|prepmymeal|pmm',645,55,70,16,100,100],
+['Prep My Meal: Hähnchen mit Rotkohl und Spätzle','prep my meal|prepmymeal|pmm',494,43,52,11,100,100],
+['Prep My Meal: Lachs mit Reis und grünen Bohnen','prep my meal|prepmymeal|pmm',658,35,52,33,100,100],
+['Prep My Meal: Fisch in Satay Sauce','prep my meal|prepmymeal|pmm',599,45,54,21,100,100],
+['Prep My Meal: Lasagne','prep my meal|prepmymeal|pmm',603,44,44,29,100,100],
+['Prep My Meal: Frikadellen mit Kartoffelsalat','prep my meal|prepmymeal|pmm',446,38,34,17,100,100],
+['Prep My Meal: Protein Penne mit Bolognese','prep my meal|prepmymeal|pmm',555,38,70,12,100,100],
+['Prep My Meal: Kokos-Chili mit Lemongrassauce','prep my meal|prepmymeal|pmm',612,48,53,23,100,100]
 ].map(([n,a,k,p,kh,f,por,st],i)=>({id:'d'+i,n,a:(n.toLowerCase()+'|'+a).split('|').map(x=>norm(x)).filter(Boolean),k,p,kh,f,por,st}));
 // Einstufung nach den Qualitaets-Regeln (Kurs Nikibrah Schule)
 const QL={b:'Basis: hochwertiges Protein oder Fett',o:'Öl: nur kalt, nie erhitzen',k:'Kohlenhydrat: rund ums Training, nie allein',e:'Ergänzung: pflanzliches Protein, nicht als Basis',s:'Selten: Zucker, Industriefett oder stark verarbeitet'};
@@ -1136,6 +1162,7 @@ document.addEventListener('click',e=>{
   else if(a==='gen')genPlanFromSheet();
   else if(a==='npmix'){S.cfg.np=S.cfg.np||{};S.cfg.np.pick=[0,1,2,3].map(()=>Math.floor(Math.random()*6));S.mpo=true;saveCfg();render()}
   else if(a==='npsheet')npSheet();
+  else if(a==='nppmm'){S.cfg.np=S.cfg.np||{};S.cfg.np.pmm=b.dataset.v;saveCfg();npSheet()}
   else if(a==='npcheap'){S.cfg.np=S.cfg.np||{};S.cfg.np.cheap=true;S.mpo=true;saveCfg();render();toast('Günstigster Plan gerechnet')}
   else if(a==='npweek')weekSheet();
   else if(a==='npopt'){const np=S.cfg.np=S.cfg.np||{},k=b.dataset.k;np[k]=k==='q'?!npQ():!np[k];b.classList.toggle('on');saveCfg()}
