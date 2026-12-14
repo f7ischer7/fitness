@@ -549,7 +549,7 @@ let npCache={k:'',r:null};
 const PR={'Ei':8.8,'Vollkornbrot':7.8,'Tomate':2.5,'Butter':14,'Magerquark':2.6,'Halbfettquark':6.2,'Haferflocken':1.4,'Beeren':5.1,'Mandeln':10,'Hüttenkäse':9.3,'Skyr':7,'Banane':2.5,'Rindshuft (roh)':59,'Kartoffeln':1.6,'Gemüse':5,'Pouletbrust (roh)':15,'Reis (roh)':3,'Olivenöl':8.8,'Rindsleber (roh)':10.5,'Salat':5,'Spinat':4,'Apfel':2.6,'Trockenfleisch':75,'Hartkäse':17,'Lachs':23.8,'Brokkoli':3.6,'Weisser Fisch':22.4,'Rindssteak (roh)':50,'Süsskartoffeln':6.9,'Leinöl':21,'Trutenbrust (roh)':19.7,'Müesli':6,'Erdnussbutter':10,'Gurke':4,'Avocado':10,'Tofu':10,'Vollkornteigwaren (roh)':3.5,'Tomatensauce':4,'Linsen (roh)':5,'Feta':15,'Proteinpulver':35,'Reiswaffel':10,'Quinoa':9};
 const dayOff=()=>(new Date(S.foodDay+'T12:00').getDay()+6)%7;
 const PMM=()=>FOODS.filter(f=>f.n.startsWith('Prep My Meal: '));
-function npList(si,ch){const np=S.cfg.np||{},no=np.no||[],ok=t=>!t.it.some(i=>no.includes(i[0]));
+function npList(si,ch){const np=S.cfg.np||{},no=np.no||[],ok=t=>!t.it.some(i=>no.includes(i[0])||(np.same&&i[0]==='Rindsleber (roh)')); // Leber nicht taeglich
   if((si===1&&np.pmm)||(si===2&&np.pmm==='b')){const l=PMM().filter(f=>!no.includes(f.n)).map(f=>({it:[[f.n,100,'x']]}));if(l.length)return l}
   const sw=t=>ch||np.cheap?{...t,it:t.it.map(i=>i[0]==='Halbfettquark'?['Magerquark',i[1],i[2]]:i)}:t; // Guenstig-Modus: Magerquark statt Halbfettquark
   let l=(npQ()?NTQ:NT)[si].map(sw).filter(ok);
@@ -561,7 +561,7 @@ function npSheet(){const np=S.cfg.np||{},no=np.no||[],g=S.cfg.goals,o=(k,on,t)=>
   sheet(`<div class="hd"><h2 style="margin:0">Ernährungsplan erstellen</h2><button class="x" data-act="close" aria-label="Schliessen">×</button></div>
   <p class="small mut">Die App stellt für jeden Tag vier Mahlzeiten zusammen und rechnet die Mengen auf deine Ziele (${nf(g.kcal||0,0)} kcal · P ${nf(g.p||0,0)} · KH ${nf(g.kh||0,0)} · F ${nf(g.f||0,0)}). Ziele änderst du im Reiter «Plan».</p>
   <p style="margin-top:14px"><b>So soll der Plan sein</b></p>
-  <div class="chips">${o('q',npQ(),'Qualitäts-Regeln')}${o('cheap',np.cheap,'Möglichst günstig')}</div>
+  <div class="chips">${o('q',npQ(),'Qualitäts-Regeln')}${o('cheap',np.cheap,'Möglichst günstig')}${o('same',np.same,'Jeden Tag das Gleiche')}</div>
   <p style="margin-top:14px"><b>Fertiggerichte von Prep My Meal</b></p><p class="small mut">Geliefert, nur aufwärmen. CHF 14.28 pro Gericht in der 12er-Box. Die App rechnet Frühstück und Zwischenmahlzeit passend dazu.</p>
   <div class="chips">${[['','Keine'],['m','Zum Mittagessen'],['b','Mittag und Abend']].map(([v,t])=>`<button class="chip ${(np.pmm||'')===v?'on':''}" data-act="nppmm" data-v="${v}">${t}</button>`).join('')}</div>
   <p style="margin-top:14px"><b>Das mag ich nicht</b></p><p class="small mut">Antippen, dann kommt es in keinem Gericht mehr vor.</p>
@@ -576,7 +576,7 @@ function weekSheet(){const l=weekList(),tot=l.reduce((a,e)=>a+e.c,0);
   <button class="btn" data-act="npcopy" style="margin-top:10px">Liste kopieren</button>
   <div class="list" style="margin-top:12px">${l.map(e=>`<a class="row" style="color:inherit;text-decoration:none" target="_blank" rel="noopener" href="${e.n.startsWith('Prep My Meal')?'https://prepmymeal.ch/products/ch-meal-box?variant=12+Meals':'https://www.migros.ch/de/search?query='+encodeURIComponent(e.n.replace(' (roh)',''))}"><div class="grow"><b>${esc(e.amt)} ${esc(e.n.replace(' (roh)',''))}</b><p class="small mut">ca. CHF ${e.c.toFixed(2)}</p></div><span>${e.n.startsWith('Prep My Meal')?'Bestellen':'Migros'} ›</span></a>`).join('')}</div>`)}
 function genNplan(off){
-  const g=S.cfg.goals,np=S.cfg.np||{},pick=np.pick||[0,0,0,0];if(off==null)off=dayOff();
+  const g=S.cfg.goals,np=S.cfg.np||{},pick=np.pick||[0,0,0,0];if(off==null)off=dayOff();if(np.same)off=0;
   const key=JSON.stringify([g.kcal,g.p,g.kh,g.f,pick,npQ(),np.no,!!np.cheap,np.pmm,off]);if(npCache.k===key)return npCache.r;
   const SI=[0,1,3,2];let res;
   if(np.cheap){const l=npCheapest(off);res=l[(pick[0]+off)%l.length][1]} // die drei guenstigsten Tage wechseln sich ab
@@ -586,7 +586,7 @@ function genNplan(off){
   npCache={k:key,r:res};return res;
 }
 let npRank={k:'',l:[]};
-function npCheapest(off){const g=S.cfg.goals,np=S.cfg.np||{},pick=np.pick||[0,0,0,0],SI=[0,1,3,2];if(off==null)off=dayOff();const base=JSON.stringify([g.kcal,g.p,g.kh,g.f,npQ(),np.no,np.pmm,np.pmm?[pick,off]:0]); // alle Kombinationen rechnen
+function npCheapest(off){const g=S.cfg.goals,np=S.cfg.np||{},pick=np.pick||[0,0,0,0],SI=[0,1,3,2];if(off==null)off=dayOff();if(np.same)off=0;const base=JSON.stringify([g.kcal,g.p,g.kh,g.f,npQ(),np.no,np.pmm,np.pmm?[pick,off]:0]); // alle Kombinationen rechnen
   if(npRank.k!==base){const L=SI.map((si,k)=>{const l=npList(si,1);return np.pmm&&(si===1||(si===2&&np.pmm==='b'))?[l[(pick[k]+off)%l.length]]:l}),all=[]; // Fertiggerichte kosten alle gleich: sie wechseln reihum
     for(const a of L[0])for(const b of L[1])for(const c of L[2])for(const d of L[3]){const r=npSolve([a,b,c,d].map((t,k)=>[SI[k],t.it]));all.push([r.reduce((x,[,it])=>x+it.reduce((y,i)=>y+i.c,0),0),r])}
     npRank={k:base,l:all.sort((x,y)=>x[0]-y[0]).slice(0,3)}}
@@ -598,7 +598,7 @@ function vSpar(all,cost){const np=S.cfg.np||{},top=all.flatMap(([,it])=>it).sort
   <li>Magerquark (CHF 2.60 pro kg, Halbfettquark 6.20), Eier, Rindsleber und Poulet liefern das Protein am günstigsten. Rindshuft, Entrecôte und Trockenfleisch kosten 50 bis 75 Franken pro kg.</li>
   <li>Fleisch und Fisch in Grosspackung oder Aktion kaufen und portionsweise einfrieren.</li>
   <li>Gemüse, Spinat und Beeren tiefgekühlt, Kartoffeln, Reis und Haferflocken im grossen Sack.</li></ul></div>`}
-function npSolve(slots){const g=S.cfg.goals;
+function npSolve(slots,goal){const g=goal||S.cfg.goals;
   const M=['p','kh','f'],A=[[0,0,0],[0,0,0],[0,0,0]],fix=[0,0,0],R={P:0,C:1,F:2};
   for(const [,it] of slots)for(const [n,gr,r] of it){const f=FBN(n);M.forEach((m,mi)=>{const v=f[m]*gr/100;if(r==='x')fix[mi]+=v;else A[mi][R[r]]+=v})}
   const b=[(+g.p||0)-fix[0],(+g.kh||0)-fix[1],(+g.f||0)-fix[2]];
@@ -611,13 +611,22 @@ function npSolve(slots){const g=S.cfg.goals;
     const m=q/100;return {n,gr:q,c:n.startsWith('Prep My Meal')?14.28*q/100:q/1000*(PR[n]||10),g:lab,kcal:Math.round(f.k*m),p:+(f.p*m).toFixed(1),kh:+(f.kh*m).toFixed(1),f:+(f.f*m).toFixed(1)}})]);
   return res;
 }
+let npRestL=[];
+function npRest(){const d=S.foodDay,g=S.cfg.goals,t={kcal:0,p:0,kh:0,f:0};S.meals.filter(m=>m.date===d).forEach(m=>m.items.forEach(i=>{for(const k in t)t[k]+=+i[k]||0}));
+  const r={kcal:(g.kcal||0)-t.kcal,p:Math.max(0,(g.p||0)-t.p),kh:Math.max(0,(g.kh||0)-t.kh),f:Math.max(0,(g.f||0)-t.f)},seen=new Set();
+  npRestL=[0,1,3,2].flatMap(si=>npList(si)).filter(x=>{const k=x.it.map(i=>i[0]).join('|');return !seen.has(k)&&seen.add(k)}).map(x=>{const it=npSolve([[0,x.it]],r)[0][1],s=k=>it.reduce((a,i)=>a+(+i[k]||0),0);
+    return {it,kcal:s('kcal'),p:s('p'),kh:s('kh'),f:s('f'),dev:Math.abs(s('p')-r.p)*4+Math.abs(s('kh')-r.kh)*4+Math.abs(s('f')-r.f)*9+Math.max(0,s('kcal')-r.kcal)}}).filter(x=>!x.it.some(i=>i.n==='Rindsleber (roh)'&&i.gr>200)).sort((a,b)=>a.dev-b.dev).slice(0,3);
+  sheet(`<div class="hd"><h2 style="margin:0">Was passt noch?</h2><button class="x" data-act="close" aria-label="Schliessen">×</button></div>
+  <p class="small mut">Dir fehlen heute noch ${nf(r.kcal,0)} kcal · P ${nf(r.p,0)} · KH ${nf(r.kh,0)} · F ${nf(r.f,0)}. Diese Gerichte füllen den Rest am besten auf, die Mengen sind schon darauf gerechnet.</p>
+  ${npRestL.map((x,i)=>`<div class="slot"><div class="sh"><b>${i?'Alternative '+i:'Passt am besten'}</b><span class="mut">${nf(x.kcal,0)} kcal · P ${nf(x.p,0)} · KH ${nf(x.kh,0)} · F ${nf(x.f,0)}</span><button class="btn sm pri" data-act="nprestadd" data-i="${i}">Eintragen</button></div><ul>${x.it.map(j=>`<li>${esc(j.g)} ${esc(j.n)}</li>`).join('')}</ul></div>`).join('')}
+  <p class="small mut">Gerichte, die du unter «Anpassen» weggetippt hast, kommen hier nicht vor.</p>`)}
 function planItems(si){return (genNplan().find(r=>r[0]===si)||[,[]])[1].map(({n,g,kcal,p,kh,f})=>({n,g,kcal,p,kh,f}))}
 function vMplan(SL){const all=genNplan(),sum=k=>all.reduce((a,[,it])=>a+it.reduce((x,i)=>x+(+i[k]||0),0),0),g=S.cfg.goals,np=S.cfg.np||{};
   return `<details class="mplan" ${S.mpo?"open":""}><summary><b>Ernährungsplan</b><span class="mut">${nf(sum('kcal'),0)} kcal · P ${nf(sum('p'),0)} · KH ${nf(sum('kh'),0)} · F ${nf(sum('f'),0)}</span></summary>
-  <p class="small mut">Automatisch auf deine Ziele gerechnet (${nf(g.kcal||0,0)} kcal · P ${nf(g.p||0,0)} · KH ${nf(g.kh||0,0)} · F ${nf(g.f||0,0)}). Kostet rund CHF ${sum('c').toFixed(2)} pro Tag (Migros-Preise, Stand 14.12.2026). Jeder Wochentag hat andere Gerichte.</p>
+  <p class="small mut">Automatisch auf deine Ziele gerechnet (${nf(g.kcal||0,0)} kcal · P ${nf(g.p||0,0)} · KH ${nf(g.kh||0,0)} · F ${nf(g.f||0,0)}). Kostet rund CHF ${sum('c').toFixed(2)} pro Tag (Migros-Preise, Stand 14.12.2026). ${np.same?'Jeden Tag die gleichen Gerichte: einfacher einzuhalten und einzukaufen.':'Jeder Wochentag hat andere Gerichte.'}</p>
   <div class="chips"><button class="chip" data-act="npmix">↻ Andere Gerichte</button><button class="chip" data-act="npsheet">Anpassen</button><button class="chip" data-act="npweek">Wocheneinkauf</button></div>
   ${all.map(([si,it])=>{const k=it.reduce((a,i)=>a+i.kcal,0),pp=it.reduce((a,i)=>a+i.p,0);return `<div class="slot"><div class="sh"><b>${SL[si]}</b><span class="mut">${nf(k,0)} kcal · P ${nf(pp,0)}</span><button class="btn sm pri" data-act="mplan" data-s="${si}">Gegessen</button></div><ul>${it.map(i=>`<li>${esc(i.g)} ${esc(i.n)}</li>`).join('')}</ul>${npQ()&&pp<30?'<p class="small" style="color:var(--acc2)">Unter 30 g Protein: mit Quark, Ei oder Fleisch ergänzen.</p>':''}</div>`}).join('')}
-  ${npQ()?`<ul class="small mut" style="margin:8px 0 0 18px"><li>Protein zuerst: Milchprodukte, Eier, Fleisch, Fisch. Pflanzliches nur als Ergänzung.</li><li>Milchprodukte nicht entrahmt: Halbfett- oder Rahmquark statt Magerquark (Magerquark nur im Modus «Möglichst günstig»).</li><li>Jede Mahlzeit 30 bis 40 g Protein, dazu gutes Fett. Kein Dauersnacken.</li><li>Braten in Butter oder Bratbutter. Öl (Oliven, Lein) nur kalt darüber.</li><li>Kohlenhydrate rund ums Training und nie allein essen.</li><li>Einmal pro Woche Leber («Andere Gerichte» bringt sie am Mittag).</li></ul>`:''}
+  ${npQ()?`<ul class="small mut" style="margin:8px 0 0 18px"><li>Protein zuerst: Milchprodukte, Eier, Fleisch, Fisch. Pflanzliches nur als Ergänzung.</li><li>Milchprodukte nicht entrahmt: Halbfett- oder Rahmquark statt Magerquark (Magerquark nur im Modus «Möglichst günstig»).</li><li>Jede Mahlzeit 30 bis 40 g Protein, dazu gutes Fett. Kein Dauersnacken.</li><li>Braten in Butter oder Bratbutter. Öl (Oliven, Lein) nur kalt darüber.</li><li>Kohlenhydrate rund ums Training und nie allein essen.</li><li>${np.same?'Einmal pro Woche Leber: an einem Tag das Mittagessen gegen 150 g Rindsleber mit Kartoffeln tauschen.':'Einmal pro Woche Leber («Andere Gerichte» bringt sie am Mittag).'}</li></ul>`:''}
   ${np.pmm?'<p class="small mut" style="margin-top:8px">Mit Fertiggerichten von Prep My Meal: bequem, aber nicht nach den Qualitäts-Regeln gekocht. Die übrigen Mahlzeiten gleichen Protein, Kohlenhydrate und Fett so gut wie möglich aus.</p>':''}
   ${vSpar(all,sum('c'))}
   <p class="small mut">Mengen roh gewogen, wo «roh» steht. Ändern sich deine Ziele, rechnet der Plan neu.</p></details>`}
@@ -642,7 +651,7 @@ function vFood(){
   const pk=g.kcal?Math.min(100,tot.kcal/g.kcal*100):0;
   return `<div class="fhead"><button class="chip" data-act="fday" data-n="-1" aria-label="Tag zurück">‹</button><h2>${d===today()?'Heute':dLabel(d)}</h2><button class="chip" data-act="fday" data-n="1" ${d>=today()?'disabled style="opacity:.3"':''} aria-label="Tag vor">›</button></div>
   <div class="week">${week}<div class="streak" title="Tage in Folge erfasst"><svg viewBox="0 0 24 24"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 0-6 0-9z"/></svg><b>${streak}</b></div></div>
-  <section class="fcard"><p>Kalorien</p><div class="krow"><div><b class="kbig">${nf(tot.kcal,0)} kcal</b> <span class="mut">/ ${nf(g.kcal||0,0)}</span></div><div><b>${nf(Math.abs(left),0)}</b> <span class="mut">${left>=0?'übrig':'zu viel'}</span></div></div><span class="tr"><i class="${left<0?'over':''}" style="width:${pk}%"></i></span></section>
+  <section class="fcard"><p>Kalorien</p><div class="krow"><div><b class="kbig">${nf(tot.kcal,0)} kcal</b> <span class="mut">/ ${nf(g.kcal||0,0)}</span></div><div><b>${nf(Math.abs(left),0)}</b> <span class="mut">${left>=0?'übrig':'zu viel'}</span></div></div><span class="tr"><i class="${left<0?'over':''}" style="width:${pk}%"></i></span>${tot.kcal>0&&left>=150?`<button class="btn sm pri" style="margin-top:10px" data-act="nprest">✦ Was passt noch? (${nf(left,0)} kcal übrig)</button>`:''}</section>
   <section class="fcard m3">${mac('Kohlenhydrate','kh')}${mac('Fett','f')}${mac('Protein','p')}</section>
   <form class="food-in" id="ff"><input id="ftxt" placeholder="${S.slot!=null?SL[S.slot]+': ':''}z.B. 200 g Steak, 150 g Reis" autocomplete="off" aria-label="Was hast du gegessen?"><button type="button" class="btn scanb" data-act="scan" aria-label="Strichcode scannen"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 9v6M10 9v6M13 9v6M17 9v6"/></svg></button><button class="btn pri" type="submit">Eintragen</button></form>
   ${S.scanning?'<section class="fcard"><p><span class="spin"></span> Suche Produkt ...</p></section>':S.scan?vScan():''}
@@ -1165,6 +1174,8 @@ document.addEventListener('click',e=>{
   else if(a==='gen')genPlanFromSheet();
   else if(a==='npmix'){S.cfg.np=S.cfg.np||{};S.cfg.np.pick=[0,1,2,3].map(()=>Math.floor(Math.random()*6));S.mpo=true;saveCfg();render()}
   else if(a==='npsheet')npSheet();
+  else if(a==='nprest')npRest();
+  else if(a==='nprestadd'){const x=npRestL[+b.dataset.i],d=S.foodDay,it=x.it.map(({n,g,kcal,p,kh,f})=>({n,g,kcal,p,kh,f})),m={id:uid(),date:d,t:mealTime(d),text:'Plan',items:it,src:'plan'};S.meals.push(m);put('meals',m.id,m);closeSheet();render();toast(nf(x.kcal,0)+' kcal eingetragen')}
   else if(a==='nppmm'){S.cfg.np=S.cfg.np||{};S.cfg.np.pmm=b.dataset.v;saveCfg();npSheet()}
   else if(a==='npcheap'){S.cfg.np=S.cfg.np||{};S.cfg.np.cheap=true;S.mpo=true;saveCfg();render();toast('Günstigster Plan gerechnet')}
   else if(a==='npweek')weekSheet();
