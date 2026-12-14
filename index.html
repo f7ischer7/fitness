@@ -522,12 +522,33 @@ const NT={
     {veg:1,it:[['Tofu',180,'P'],['Quinoa (roh)',70,'C'],['Gemüse',200,'x'],['Avocado',50,'F']]},
     {it:[['Weisser Fisch',200,'P'],['Reis (roh)',70,'C'],['Gemüse',200,'x'],['Olivenöl',10,'F']]},
     {veg:1,it:[['Ei',180,'P'],['Vollkornbrot',100,'C'],['Salat',150,'x'],['Butter',5,'F']]}]};
+// Qualitaets-Regeln (Kurs Nikibrah Schule): Protein zuerst aus Milch, Ei, Fleisch, Fisch, Organen.
+// Fett aus Butter, Ei, Fisch, Oel nur kalt. Kohlenhydrate langsam und nie allein. Kein Pulver, nichts Frittiertes.
+const NTQ={
+ 0:[{veg:1,it:[['Ei',180,'P'],['Vollkornbrot',80,'C'],['Tomate',100,'x'],['Butter',10,'F']]},
+    {veg:1,it:[['Magerquark',250,'P'],['Haferflocken',50,'C'],['Beeren',100,'x'],['Mandeln',15,'F']]},
+    {veg:1,it:[['Hüttenkäse',250,'P'],['Vollkornbrot',80,'C'],['Ei',120,'x'],['Butter',10,'F']]},
+    {veg:1,it:[['Skyr',250,'P'],['Haferflocken',50,'C'],['Banane',120,'x'],['Mandeln',15,'F']]}],
+ 1:[{it:[['Rindshuft (roh)',200,'P'],['Kartoffeln',300,'C'],['Gemüse',200,'x'],['Butter',10,'F']]},
+    {it:[['Pouletbrust (roh)',200,'P'],['Reis (roh)',70,'C'],['Gemüse',200,'x'],['Olivenöl',10,'F']]},
+    {it:[['Rindsleber (roh)',150,'P'],['Kartoffeln',300,'C'],['Salat',150,'x'],['Butter',10,'F']]},
+    {veg:1,it:[['Ei',240,'P'],['Kartoffeln',300,'C'],['Spinat',150,'x'],['Butter',10,'F']]},
+    {veg:1,it:[['Hüttenkäse',250,'P'],['Reis (roh)',70,'C'],['Gemüse',200,'x'],['Olivenöl',10,'F']]}],
+ 3:[{veg:1,it:[['Magerquark',250,'P'],['Banane',120,'C'],['Mandeln',15,'F']]},
+    {veg:1,it:[['Skyr',250,'P'],['Apfel',150,'C'],['Mandeln',15,'F']]},
+    {it:[['Trockenfleisch',60,'P'],['Vollkornbrot',60,'C'],['Hartkäse',30,'F']]}],
+ 2:[{it:[['Lachs',180,'P'],['Kartoffeln',250,'C'],['Brokkoli',200,'x'],['Butter',5,'F']]},
+    {it:[['Weisser Fisch',200,'P'],['Reis (roh)',60,'C'],['Gemüse',200,'x'],['Olivenöl',10,'F']]},
+    {it:[['Rindssteak (roh)',200,'P'],['Süsskartoffeln',250,'C'],['Salat',150,'x'],['Leinöl',5,'F']]},
+    {veg:1,it:[['Magerquark',250,'P'],['Kartoffeln',300,'C'],['Salat',150,'x'],['Leinöl',10,'F']]},
+    {veg:1,it:[['Ei',180,'P'],['Kartoffeln',250,'C'],['Salat',150,'x'],['Butter',5,'F']]}]};
+const npQ=()=>(S.cfg.np||{}).q!==false;
 const FBN=n=>FOODS.find(f=>f.n===n);
 let npCache={k:'',r:null};
 function genNplan(){
   const g=S.cfg.goals,np=S.cfg.np||{},pick=np.pick||[0,0,0,0];
-  const key=JSON.stringify([g.kcal,g.p,g.kh,g.f,pick,!!np.veg]);if(npCache.k===key)return npCache.r;
-  const slots=[0,1,3,2].map((si,k)=>{const l=NT[si].filter(t=>!np.veg||t.veg);return [si,l[pick[k]%l.length].it]});
+  const key=JSON.stringify([g.kcal,g.p,g.kh,g.f,pick,!!np.veg,npQ()]);if(npCache.k===key)return npCache.r;
+  const slots=[0,1,3,2].map((si,k)=>{const l=(npQ()?NTQ:NT)[si].filter(t=>!np.veg||t.veg);return [si,l[pick[k]%l.length].it]});
   const M=['p','kh','f'],A=[[0,0,0],[0,0,0],[0,0,0]],fix=[0,0,0],R={P:0,C:1,F:2};
   for(const [,it] of slots)for(const [n,gr,r] of it){const f=FBN(n);M.forEach((m,mi)=>{const v=f[m]*gr/100;if(r==='x')fix[mi]+=v;else A[mi][R[r]]+=v})}
   const b=[(+g.p||0)-fix[0],(+g.kh||0)-fix[1],(+g.f||0)-fix[2]];
@@ -544,8 +565,9 @@ function planItems(si){return (genNplan().find(r=>r[0]===si)||[,[]])[1].map(i=>(
 function vMplan(SL){const all=genNplan(),sum=k=>all.reduce((a,[,it])=>a+it.reduce((x,i)=>x+(+i[k]||0),0),0),g=S.cfg.goals,np=S.cfg.np||{};
   return `<details class="mplan" ${S.mpo?"open":""}><summary><b>Ernährungsplan</b><span class="mut">${nf(sum('kcal'),0)} kcal · P ${nf(sum('p'),0)} · KH ${nf(sum('kh'),0)} · F ${nf(sum('f'),0)}</span></summary>
   <p class="small mut">Automatisch auf deine Ziele gerechnet (${nf(g.kcal||0,0)} kcal · P ${nf(g.p||0,0)} · KH ${nf(g.kh||0,0)} · F ${nf(g.f||0,0)}).</p>
-  <div class="chips"><button class="chip" data-act="npmix">↻ Andere Gerichte</button><button class="chip ${np.veg?'on':''}" data-act="npveg">Vegetarisch</button></div>
-  ${all.map(([si,it])=>{const k=it.reduce((a,i)=>a+i.kcal,0),pp=it.reduce((a,i)=>a+i.p,0);return `<div class="slot"><div class="sh"><b>${SL[si]}</b><span class="mut">${nf(k,0)} kcal · P ${nf(pp,0)}</span><button class="btn sm pri" data-act="mplan" data-s="${si}">Gegessen</button></div><ul>${it.map(i=>`<li>${esc(i.g)} ${esc(i.n)}</li>`).join('')}</ul></div>`}).join('')}
+  <div class="chips"><button class="chip" data-act="npmix">↻ Andere Gerichte</button><button class="chip ${np.veg?'on':''}" data-act="npveg">Vegetarisch</button><button class="chip ${npQ()?'on':''}" data-act="npq">Qualitäts-Regeln</button></div>
+  ${all.map(([si,it])=>{const k=it.reduce((a,i)=>a+i.kcal,0),pp=it.reduce((a,i)=>a+i.p,0);return `<div class="slot"><div class="sh"><b>${SL[si]}</b><span class="mut">${nf(k,0)} kcal · P ${nf(pp,0)}</span><button class="btn sm pri" data-act="mplan" data-s="${si}">Gegessen</button></div><ul>${it.map(i=>`<li>${esc(i.g)} ${esc(i.n)}</li>`).join('')}</ul>${npQ()&&pp<30?'<p class="small" style="color:var(--acc2)">Unter 30 g Protein: mit Quark, Ei oder Fleisch ergänzen.</p>':''}</div>`}).join('')}
+  ${npQ()?`<ul class="small mut" style="margin:8px 0 0 18px"><li>Protein zuerst: Milchprodukte, Eier, Fleisch, Fisch. Pflanzliches nur als Ergänzung.</li><li>Jede Mahlzeit 30 bis 40 g Protein, dazu gutes Fett. Kein Dauersnacken.</li><li>Braten in Butter oder Bratbutter. Öl (Oliven, Lein) nur kalt darüber.</li><li>Kohlenhydrate rund ums Training und nie allein essen.</li><li>Einmal pro Woche Leber («Andere Gerichte» bringt sie am Mittag).</li></ul>`:''}
   <p class="small mut">Mengen roh gewogen, wo «roh» steht. Ändern sich deine Ziele, rechnet der Plan neu.</p></details>`}
 
 const recentFoods=()=>[...new Map(S.meals.slice().sort((a,b)=>b.t-a.t).flatMap(m=>m.items).map(i=>[i.n.toLowerCase(),i])).values()].slice(0,8);
@@ -602,7 +624,7 @@ function vBody(){const b=S.cfg.body||{},wts=S.weights.slice().sort((a,c)=>a.date
   if(!kg||!m){return out+'<p class="small mut" style="margin-top:8px">Trag unter Ernährung dein Körpergewicht ein, dann rechnet die App deinen Bedarf.</p>'}
   const kfa=+b.kfa||0,ffm=kfa?kg*(1-kfa/100):0,bmr=ffm?370+21.6*ffm:10*kg+6.25*b.cm-5*(+b.alter||35)+(b.sex==='w'?-161:5),tdee=bmr*(+b.akt||1.4);
   const adj={aufbau:250,recomp:-300,ab:-500}[b.ziel||'aufbau'],kcal=Math.round((tdee+adj)/50)*50;
-  const p=Math.round(Math.min(ffm?ffm*2.6:kg*2,kg*2.2)),f=Math.round(kg*0.8),kh=Math.max(0,Math.round((kcal-p*4-f*9)/4));
+  const p=Math.round(Math.min(ffm?ffm*2.6:kg*2,kg*2.2)),f=Math.round(kg*1),kh=Math.max(0,Math.round((kcal-p*4-f*9)/4));
   const st=[['BMI',nf(kg/m/m,1)],kfa?['Fettfreie Masse',nf(ffm,1)+' kg']:null,kfa?['Fettmasse',nf(kg-ffm,1)+' kg']:null,kfa?['FFMI',nf(ffm/m/m,1)]:null,['Grundumsatz',nf(bmr,0)+' kcal'],['Erhaltung',nf(tdee,0)+' kcal']].filter(Boolean);
   const g=S.cfg.goals,diff=Math.round((g.kcal||0)-tdee);
   return out+`<div class="stats" style="margin-top:12px">${st.map(([l,v])=>`<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>
@@ -621,7 +643,7 @@ function vPlan(){
   ${vBody()}
   <h2>Ernährungsziele</h2>
   <div class="goals">${[['kcal','Kalorien'],['p','Protein g'],['kh','Kohlenhydrate g'],['f','Fett g'],['kg','Zielgewicht kg']].map(([id,l])=>`<label>${l}<input inputmode="decimal" data-goal="${id}" value="${esc(g[id]??'')}"></label>`).join('')}</div>
-  <p class="small mut" style="margin-top:8px">Faustregel Muskelaufbau: Protein 1,8 bis 2,2 g pro kg Körpergewicht, leichter Überschuss von 200 bis 300 kcal.</p>
+  <p class="small mut" style="margin-top:8px">Faustregel Muskelaufbau: Protein 2 bis 2,2 g pro kg Körpergewicht, Fett mindestens 1 g pro kg, pro Mahlzeit 30 bis 40 g Protein, leichter Überschuss von 200 bis 300 kcal.</p>
   <h2>Übungsbibliothek</h2><p class="small mut" style="margin-bottom:8px">${EX.length+LIB.length} Kraftübungen. Tippen zeigt Bewegung und Verlauf.</p>
   <div id="libbox">${libHTML('exdetail')}</div>
   <h2>Daten</h2><p class="small mut">Alles bleibt auf diesem iPhone gespeichert, nichts geht an einen Server. ${done().length} Trainings, ${S.meals.length} Mahlzeiten. Mach ab und zu eine Sicherung.</p>
@@ -689,7 +711,7 @@ function finish(){
 function mealTime(d){const sl=S.slot;S.slot=null;if(sl!=null){const t=new Date(d+'T'+['08:00','12:30','19:00','16:00'][sl]);if(d===today()){const n=new Date(),h=n.getHours()+n.getMinutes()/60,ok=[h<10.5,h>=10.5&&h<14.5,h>=17.5,h>=14.5&&h<17.5][sl];if(ok)return Date.now()}return t.getTime()}return d===today()?Date.now():new Date(d+'T12:00').getTime()}
 function vScan(){const c=S.scan,g=+c.g||100,f=g/100;
   return `<section class="fcard scanc"><div class="sh"><b>${esc(c.n)}${c.marke?` <span class="mut">${esc(c.marke)}</span>`:''}</b><button class="x" data-act="scanx" aria-label="Verwerfen">×</button></div>
-  <p class="small mut">Pro 100 g: ${nf(c.k100,0)} kcal · P ${nf(c.p100,1)} · KH ${nf(c.kh100,1)} · F ${nf(c.f100,1)} · ${c.quelle==='off'?'Open Food Facts':c.quelle==='eigen'?'eigenes Lebensmittel':'Datenbank'}</p>
+  <p class="small mut">Pro 100 g: ${nf(c.k100,0)} kcal · P ${nf(c.p100,1)} · KH ${nf(c.kh100,1)} · F ${nf(c.f100,1)} · ${c.quelle==='off'?'Open Food Facts':c.quelle==='eigen'?'eigenes Lebensmittel':'Datenbank'}${c.quelle==='db'?qHint(c.n):''}</p>
   <div class="food-in"><input id="sg" inputmode="decimal" value="${g}" aria-label="Menge in Gramm"><button class="btn pri" data-act="scanadd">${nf(c.k100*f,0)} kcal eintragen</button></div>
   <p class="small mut">Menge in Gramm anpassen, dann eintragen.</p></section>`}
 /* ---------- Lebensmittel-Datenbank (pro 100 g) ---------- */
@@ -809,8 +831,24 @@ const FOODS=[
 ['Gummibärchen','gummibaerli|gummibaerchen|gummi',340,7,77,0.1,30,0],
 ['Chips','chips|pommes chips',540,6,50,34,40,0],
 ['Kuchen','kuchen|torte|cake|wähe|waehe',350,5,45,17,100,0],
-['Guetzli','guetzli|kekse|biscuit|cookies',480,6,65,22,30,10]
+['Guetzli','guetzli|kekse|biscuit|cookies',480,6,65,22,30,10],
+['Rindsleber (roh)','leber|rindsleber|kalbsleber|innereien',130,20,4,4,150,0],
+['Halbfettquark','halbfettquark|rahmquark',105,9,3.5,6,250,0],
+['Kefir','kefir|ayran',60,3.3,4,3.5,250,0],
+['Sardinen (Dose)','sardinen|sardine|makrele',200,24,0,11,90,0],
+['Bratbutter','bratbutter|ghee|butterschmalz|schmalz',880,0.3,0,98,10,0],
+['Leinöl','leinoel|macadamiaoel|schwarzkuemmeloel|traubenkernoel',900,0,0,100,10,0],
+['Knochenbrühe','knochenbruehe|bouillon|bruehe',15,3,0.3,0.2,250,0]
 ].map(([n,a,k,p,kh,f,por,st],i)=>({id:'d'+i,n,a:(n.toLowerCase()+'|'+a).split('|').map(x=>norm(x)).filter(Boolean),k,p,kh,f,por,st}));
+// Einstufung nach den Qualitaets-Regeln (Kurs Nikibrah Schule)
+const QL={b:'Basis: hochwertiges Protein oder Fett',o:'Öl: nur kalt, nie erhitzen',k:'Kohlenhydrat: rund ums Training, nie allein',e:'Ergänzung: pflanzliches Protein, nicht als Basis',s:'Selten: Zucker, Industriefett oder stark verarbeitet'};
+const QG={b:'Ei|Eiklar|Pouletbrust (roh)|Poulet gebraten|Trutenbrust (roh)|Rindshuft (roh)|Rindssteak (roh)|Hackfleisch Rind|Schweinefilet (roh)|Lachs|Thunfisch (Dose, Wasser)|Weisser Fisch|Crevetten|Trockenfleisch|Skyr|Magerquark|Joghurt nature|Griechischer Joghurt|Hüttenkäse|Milch|Mozzarella|Hartkäse|Parmesan|Feta|Raclette|Butter|Rindsleber (roh)|Halbfettquark|Kefir|Sardinen (Dose)|Bratbutter|Knochenbrühe',
+ o:'Olivenöl|Leinöl',
+ k:'Haferflocken|Müesli|Vollkornbrot|Reis (roh)|Reis gekocht|Teigwaren (roh)|Teigwaren gekocht|Vollkornteigwaren (roh)|Kartoffeln|Süsskartoffeln|Quinoa (roh)|Couscous (roh)|Banane|Datteln|Reiswaffel|Zopf|Toastbrot|Brötchen|Mais',
+ e:'Tofu|Seitan|Linsen (roh)|Kichererbsen (Dose)|Bohnen (Dose)|Hummus|Hafermilch',
+ s:'Pommes frites|Chips|Cola|Gummibärchen|Schokoaufstrich|Schokolade|Mayonnaise|Salatsauce|Ketchup|Guetzli|Kuchen|Glace|Gipfeli|Fruchtjoghurt|Cornflakes|Orangensaft|Konfitüre|Bier|Wein|Burger|Döner|Pizza|Proteinriegel|Proteinpulver|Proteinpudding|Salami|Cervelat'};
+for(const q in QG)for(const n of QG[q].split('|')){const f=FOODS.find(x=>x.n===n);if(f)f.q=q}
+const qHint=n=>{const f=FOODS.find(x=>x.n===n);return f&&f.q?`<br><small style="color:${f.q==='s'?'var(--down)':f.q==='b'?'var(--up)':'var(--mut)'}">${QL[f.q]}</small>`:''};
 function norm(t){return String(t).toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/[éè]/g,'e').replace(/[^a-z0-9% ]+/g,' ').replace(/\s+/g,' ').trim()}
 const ownFoods=()=>S.cfg.own||[];
 function foodById(id){if(id.startsWith('o')){const o=ownFoods()[+id.slice(1)];return o?{...o,id,own:1}:null}return FOODS.find(f=>f.id===id)}
@@ -860,7 +898,7 @@ function foodResults(q){
   const nq=norm(q).replace(/\d+(\.\d+)?\s*(g|kg|ml|dl|stk)?/g,'').trim();
   const gm=String(q).match(/(\d+)\s*(g|ml)\b/);const g=gm?+gm[1]:'';
   const list=allFoods().map(f=>{let sc=0;if(!nq)sc=f.own?2:1;else for(const a of f.a){if(a===nq)sc=Math.max(sc,100);else if(a.startsWith(nq))sc=Math.max(sc,60-a.length/10);else if(a.includes(nq))sc=Math.max(sc,30);else if(nq.split(' ').some(w=>w.length>2&&a.includes(w)))sc=Math.max(sc,10)}return [sc,f]}).filter(x=>x[0]>0).sort((a,b)=>b[0]-a[0]).slice(0,30);
-  return (list.length?list.map(([,f])=>`<button data-act="fpickdb" data-id="${f.id}" data-g="${g}"><span><b>${esc(f.n)}</b>${f.own?' <small>eigenes</small>':''}<br><small>pro 100 g: ${Math.round(f.k)} kcal · P ${nf(f.p,1)} · KH ${nf(f.kh,1)} · F ${nf(f.f,1)}</small></span><span>›</span></button>`).join(''):'<p class="small mut">Nichts gefunden.</p>')
+  return (list.length?list.map(([,f])=>`<button data-act="fpickdb" data-id="${f.id}" data-g="${g}"><span><b>${esc(f.n)}</b>${f.own?' <small>eigenes</small>':''}<br><small>pro 100 g: ${Math.round(f.k)} kcal · P ${nf(f.p,1)} · KH ${nf(f.kh,1)} · F ${nf(f.f,1)}</small>${f.own?'':qHint(f.n)}</span><span>›</span></button>`).join(''):'<p class="small mut">Nichts gefunden.</p>')
    +`<button data-act="fnew" data-q="${esc(nq)}"><span><b>+ Eigenes Lebensmittel anlegen</b><br><small>Werte von der Packung abtippen, wird gespeichert</small></span><span>›</span></button>`;
 }
 function foodSearchSheet(q,note){
@@ -1038,6 +1076,7 @@ document.addEventListener('click',e=>{
   else if(a==='gensheet')genSheet();
   else if(a==='gen')genPlanFromSheet();
   else if(a==='npmix'){S.cfg.np=S.cfg.np||{};S.cfg.np.pick=[0,1,2,3].map(()=>Math.floor(Math.random()*6));S.mpo=true;saveCfg();render()}
+  else if(a==='npq'){S.cfg.np=S.cfg.np||{};S.cfg.np.q=!npQ();S.mpo=true;saveCfg();render()}
   else if(a==='npveg'){S.cfg.np=S.cfg.np||{};S.cfg.np.veg=!S.cfg.np.veg;S.mpo=true;saveCfg();render()}
   else if(a==='exp')exportData();
   else if(a==='imppaste'){sheet(`<div class="hd"><h2 style="margin:0">Daten einfügen</h2><button class="x" data-act="close" aria-label="Schliessen">×</button></div><p class="small mut">Text aus «Daten als Text kopieren» der alten App oder einer Sicherung einfügen. Bestehende Einträge mit gleicher Kennung werden ersetzt.</p><textarea id="imptxt" rows="8" style="width:100%;margin-top:10px;border-radius:12px;padding:10px;font:inherit;background:var(--bg);color:var(--ink);border:1.5px solid var(--line)"></textarea><button class="btn pri big" data-act="impgo" style="margin-top:10px">Übernehmen</button>`)}
