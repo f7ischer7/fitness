@@ -363,7 +363,7 @@ function srvPwSheet(){sheet(`<div class="hd"><h2 style="margin:0">Passwort ände
   <button class="btn pri" data-act="srvpwgo" style="margin-top:12px">Speichern</button>`)}
 async function srvPwGo(){try{const r=await api('pw',{alt:$('#pwa').value,neu:$('#pwn').value}),j=await r.json().catch(()=>({}));if(!r.ok){toast(j.error||'Nicht gespeichert');return}closeSheet();toast('Passwort geändert')}catch{toast('Keine Verbindung zum Server')}}
 async function srvOut(){await sync();if(Object.keys(OUT).length){toast('Noch nicht alles abgeglichen. Bitte mit Netz nochmals abmelden.');return}
-  try{await api('logout',{})}catch{toast('Keine Verbindung zum Server');return}srvClear();LS.set('user','');location.reload()}
+  await pushOff();try{await api('logout',{})}catch{toast('Keine Verbindung zum Server');return}srvClear();LS.set('user','');location.reload()}
 /* Begrüssung: neues Profil ohne Daten gibt Körperdaten und Ziel an, daraus setzt die App Kalorien und Makros */
 function onbCalc(b,kg){const bmr=10*kg+6.25*b.cm-5*b.alter+(b.sex==='w'?-161:5),tdee=bmr*b.akt,adj={aufbau:250,recomp:-300,ab:-500}[b.ziel];
   const kcal=Math.max(b.sex==='w'?1200:1500,Math.round((tdee+adj)/50)*50),p=Math.round(kg*2),f=Math.round(kg*1),kh=Math.max(0,Math.round((kcal-p*4-f*9)/4));
@@ -403,10 +403,51 @@ function srvAcc(){if(!srvMe.name||$('#lg')){srvLogin();return}const n=Object.key
   <p class="small mut">Deine Daten liegen auf dem Server und sind auf allen deinen Geräten gleich. ${syncAt?'Letzter Abgleich '+new Date(syncAt).toLocaleString('de-CH',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'Noch nicht abgeglichen'}${n?', '+n+' Änderungen warten auf Netz':''}.</p>
   <div style="display:grid;gap:10px;margin-top:14px">
   <button class="btn" data-act="srvsync">Jetzt abgleichen</button>
+  <button class="btn" data-act="srvpush">Erinnerungen aufs Handy</button>
+  <button class="btn" data-act="fbsheet">Feedback geben, Problem melden</button>
+  ${srvMe.admin?'<button class="btn" data-act="fblist">Feedback ansehen</button>':''}
   <button class="btn" data-act="srvpw">Passwort ändern</button>
   ${srvMe.admin?'<button class="btn" data-act="srvusers">Profile verwalten (weitere Personen)</button>':''}
   <button class="btn" data-act="srvout">Abmelden</button></div>
   <p class="small mut" style="margin-top:12px">Abmelden entfernt deine Daten von diesem Gerät. Auf dem Server bleiben sie, nach dem Anmelden sind sie wieder da.</p>`)}
+/* Feedback: Text und ein Bild (Screenshot) an die Verwaltung */
+function fbSheet(msg){sheet(`<div class="hd"><h2 style="margin:0">Feedback</h2><button class="x" data-act="close" aria-label="Schliessen">×</button></div>
+  <p class="small mut">Funktioniert etwas nicht, oder wünschst du dir etwas? Schreib es kurz. Ein Bildschirmfoto hilft bei Problemen am meisten.</p>
+  ${msg?`<p class="small" style="color:var(--acc2)">${esc(msg)}</p>`:''}
+  <textarea id="fbt" rows="5" placeholder="Was ist passiert, oder was soll anders sein?" style="width:100%;box-sizing:border-box;padding:12px;font:inherit;font-size:16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)"></textarea>
+  <label class="small mut" style="display:block;margin:10px 0">Bildschirmfoto (optional)<input type="file" id="fbf" accept="image/*" style="display:block;margin-top:6px;font-size:15px"></label>
+  <button class="btn pri" data-act="fbgo" style="width:100%">Senden</button>`)}
+const fbImg=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const k=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.8))};im.onerror=()=>no(new Error('Bild nicht lesbar'));im.src=u});
+async function fbGo(){const txt=$('#fbt').value.trim(),f=$('#fbf').files[0];if(txt.length<3){toast('Bitte kurz beschreiben, worum es geht');return}
+  try{const img=f?await fbImg(f):null,r=await api('fb',{txt:txt+'\n[Ansicht: '+S.view+', '+innerWidth+'x'+innerHeight+']',img}),j=await r.json();if(!r.ok){toast(j.error||'Hat nicht geklappt');return}
+    $('#sheet').hidden=true;toast('Danke, dein Feedback ist angekommen')}catch(e){toast('Senden hat nicht geklappt. Bist du online?')}}
+async function fbList(){let l=[];try{l=(await(await api('fb')).json()).list||[]}catch(e){toast('Kein Netz');return}
+  sheet(`<div class="hd"><h2 style="margin:0">Feedback (${l.length})</h2><button class="x" data-act="close" aria-label="Schliessen">×</button></div>
+  ${l.length?l.map(x=>`<div class="fcard" style="margin-bottom:10px"><p class="small mut" style="margin:0">${esc(x.name||'')} · ${new Date(x.ts).toLocaleString('de-CH',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</p><p style="white-space:pre-wrap;margin:6px 0">${esc(x.txt)}</p><p class="small mut" style="margin:0 0 8px">${esc(x.ua||'')}</p>
+  <div style="display:flex;gap:8px">${x.bild?`<a class="btn sm" href="api/fbimg?id=${x.id}" target="_blank" rel="noopener">Bild öffnen</a>`:''}<button class="btn sm" data-act="fbdel" data-id="${x.id}">Erledigt, löschen</button></div></div>`).join(''):'<p class="mut">Noch kein Feedback.</p>'}`)}
+/* Erinnerungen als Meldung aufs Gerät (Web Push). iPhone: nur wenn die App auf dem Home-Bildschirm liegt. */
+const pushCan=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const pushSub=async()=>{try{const r=await navigator.serviceWorker.getRegistration();return r?await r.pushManager.getSubscription():null}catch(e){return null}};
+async function srvPush(msg){let st={wt:'07:00',et:'',n:0};try{st=await(await api('push')).json()}catch(e){}
+  const sub=pushCan()?await pushSub():null,ios=/iPhone|iPad/.test(navigator.userAgent);
+  const opt=(id,l,v,list)=>`<label class="small mut">${l}<select id="${id}" style="padding:12px;font-size:16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%;margin-top:4px">${list.map(([x,t])=>`<option value="${x}" ${x===v?'selected':''}>${t}</option>`).join('')}</select></label>`;
+  sheet(`<div class="hd"><h2 style="margin:0">Erinnerungen</h2><button class="x" data-act="close" aria-label="Schliessen">×</button></div>
+  <p class="small mut">Du bekommst eine Meldung aufs Gerät, aber nur, wenn der Eintrag an dem Tag noch fehlt.</p>
+  ${msg?`<p class="small" style="color:var(--acc2)">${esc(msg)}</p>`:''}
+  ${!pushCan()?`<p class="small"><b>Auf diesem Gerät geht es so noch nicht.</b> ${ios?'Auf dem iPhone: in Safari unten auf Teilen, «Zum Home-Bildschirm», dann die App von dort öffnen und hier nochmals tippen.':'Dieser Browser unterstützt keine Meldungen.'}</p>`:`
+  <div style="display:grid;gap:10px">${opt('pwt','Wiegen',st.wt,[['','Keine Erinnerung'],['06:00','06:00'],['06:30','06:30'],['07:00','07:00'],['07:30','07:30'],['08:00','08:00'],['09:00','09:00']])}
+  ${opt('pet','Essen eintragen',st.et,[['','Keine Erinnerung'],['13:30','13:30'],['18:00','18:00'],['19:30','19:30'],['20:30','20:30']])}
+  <button class="btn pri" data-act="pushon">${sub?'Zeiten speichern':'Auf diesem Gerät einschalten'}</button>
+  ${sub?'<button class="btn" data-act="pushtest">Testmeldung schicken</button><button class="btn" data-act="pushoff">Auf diesem Gerät ausschalten</button>':''}</div>
+  <p class="small mut" style="margin-top:10px">${sub?'Dieses Gerät ist angemeldet.':'Dieses Gerät ist noch nicht angemeldet.'} Angemeldete Geräte in deinem Profil: ${st.n}.</p>`}`)}
+async function pushOn(){const wt=$('#pwt').value,et=$('#pet').value;try{
+    let sub=await pushSub();
+    if(!sub){if(await Notification.requestPermission()!=='granted'){srvPush('Die Mitteilungen sind für diese App nicht erlaubt. Erlaube sie in den Einstellungen des Geräts.');return}
+      const st=await(await api('push')).json(),raw=atob(st.key.replace(/-/g,'+').replace(/_/g,'/')),key=Uint8Array.from(raw,c=>c.charCodeAt(0));
+      const reg=await navigator.serviceWorker.ready;sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key})}
+    const r=await api('push',{sub:sub.toJSON(),wt,et}),j=await r.json();srvPush(r.ok?'Gespeichert.':j.error||'Hat nicht geklappt.')
+  }catch(e){srvPush('Hat nicht geklappt: '+(e.message||'unbekannter Fehler'))}}
+async function pushOff(show){const sub=pushCan()?await pushSub():null;if(sub){try{await api('pushoff',{endpoint:sub.endpoint})}catch(e){}try{await sub.unsubscribe()}catch(e){}}if(show)srvPush('Auf diesem Gerät ausgeschaltet.')}
 /* Profile: nur die Verwaltung (erstes Profil) legt weitere an */
 async function srvUsers(msg){let l=[];try{const r=await api('users');if(!r.ok)throw 0;l=(await r.json()).users}catch{toast('Profile konnten nicht geladen werden');return}
   sheet(`<div class="hd"><h2 style="margin:0">Profile</h2><button class="x" data-act="close" aria-label="Schliessen">×</button></div>
@@ -1321,6 +1362,14 @@ document.addEventListener('click',e=>{
   else if(a==='srvout')srvOut();
   else if(a==='srvusers')srvUsers();
   else if(a==='srvacc')srvAcc();
+  else if(a==='srvpush')srvPush();
+  else if(a==='fbsheet')fbSheet();
+  else if(a==='fbgo')fbGo();
+  else if(a==='fblist')fbList();
+  else if(a==='fbdel')api('fbdel',{id:+b.dataset.id}).then(()=>fbList()).catch(()=>toast('Kein Netz'));
+  else if(a==='pushon')pushOn();
+  else if(a==='pushoff')pushOff(1);
+  else if(a==='pushtest')api('pushtest',{}).then(r=>r.json()).then(j=>toast(j.n?'Test verschickt, die Meldung sollte gleich kommen':'Test konnte nicht verschickt werden')).catch(()=>toast('Kein Netz'));
   else if(a==='srvuadd')srvUserDo('users',{name:$('#pun').value,pw:$('#pup').value},'Profil angelegt');
   else if(a==='srvupw'){const pw=prompt('Neues Passwort für '+b.dataset.n+' (mindestens 10 Zeichen):');if(pw)srvUserDo('userpw',{id:+b.dataset.id,pw},'Passwort für '+b.dataset.n+' gesetzt')}
   else if(a==='srvudel'){if(b.dataset.sure)srvUserDo('userdel',{id:+b.dataset.id},'Profil '+b.dataset.n+' gelöscht');else{b.dataset.sure=1;b.textContent='Wirklich löschen? Alle Daten von '+b.dataset.n+' sind dann weg'}}
