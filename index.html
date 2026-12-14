@@ -545,20 +545,20 @@ const NTQ={
 const npQ=()=>(S.cfg.np||{}).q!==false;
 const FBN=n=>FOODS.find(f=>f.n===n);
 let npCache={k:'',r:null};
-// Richtpreise CHF pro kg (Schaetzung Detailhandel Schweiz), nur zum Vergleichen
-const PR={'Ei':7.5,'Vollkornbrot':5,'Tomate':4.5,'Butter':16,'Magerquark':4,'Haferflocken':2.5,'Beeren':12,'Mandeln':16,'Hüttenkäse':8,'Skyr':6,'Banane':2.2,'Rindshuft (roh)':55,'Kartoffeln':2,'Gemüse':5,'Pouletbrust (roh)':24,'Reis (roh)':3,'Olivenöl':12,'Rindsleber (roh)':18,'Salat':8,'Spinat':6,'Apfel':3.5,'Trockenfleisch':90,'Hartkäse':22,'Lachs':35,'Brokkoli':5,'Weisser Fisch':25,'Rindssteak (roh)':65,'Süsskartoffeln':4.5,'Leinöl':30,'Müesli':6,'Erdnussbutter':10,'Gurke':4,'Avocado':10,'Tofu':10,'Vollkornteigwaren (roh)':3.5,'Trutenbrust (roh)':22,'Tomatensauce':4,'Linsen (roh)':5,'Feta':15,'Proteinpulver':35,'Reiswaffel':10,'Quinoa (roh)':9};
+// Preise CHF pro kg: migros.ch am 14.12.2026, jeweils guenstiges passendes Produkt. Geschaetzt: Skyr, Gemuese und alles nur aus der Vorlage ohne Qualitaets-Regeln
+const PR={'Ei':8.8,'Vollkornbrot':7.8,'Tomate':2.5,'Butter':14,'Magerquark':2.6,'Haferflocken':1.4,'Beeren':5.1,'Mandeln':10,'Hüttenkäse':9.3,'Skyr':7,'Banane':2.5,'Rindshuft (roh)':59,'Kartoffeln':1.6,'Gemüse':5,'Pouletbrust (roh)':15,'Reis (roh)':3,'Olivenöl':8.8,'Rindsleber (roh)':10.5,'Salat':5,'Spinat':4,'Apfel':2.6,'Trockenfleisch':75,'Hartkäse':17,'Lachs':23.8,'Brokkoli':3.6,'Weisser Fisch':22.4,'Rindssteak (roh)':50,'Süsskartoffeln':6.9,'Leinöl':21,'Trutenbrust (roh)':19.7,'Müesli':6,'Erdnussbutter':10,'Gurke':4,'Avocado':10,'Tofu':10,'Vollkornteigwaren (roh)':3.5,'Tomatensauce':4,'Linsen (roh)':5,'Feta':15,'Proteinpulver':35,'Reiswaffel':10,'Quinoa':9};
 const dayOff=()=>(new Date(S.foodDay+'T12:00').getDay()+6)%7;
-function npList(si){const np=S.cfg.np||{},no=np.no||[],ok=t=>(!np.veg||t.veg)&&!t.it.some(i=>no.includes(i[0]));
+function npList(si){const np=S.cfg.np||{},no=np.no||[],ok=t=>!t.it.some(i=>no.includes(i[0]));
   let l=(npQ()?NTQ:NT)[si].filter(ok);
   if(!l.length)l=[...NTQ[si],...NT[si]].filter(ok);
-  if(!l.length)l=(npQ()?NTQ:NT)[si].filter(t=>!np.veg||t.veg);
+  if(!l.length)l=(npQ()?NTQ:NT)[si];
   return l}
 function npFoods(){return [...new Set([NTQ,NT].flatMap(o=>Object.values(o).flat().flatMap(t=>t.it.map(i=>i[0]))))].sort((a,b)=>a.localeCompare(b,'de'))}
 function npSheet(){const np=S.cfg.np||{},no=np.no||[],g=S.cfg.goals,o=(k,on,t)=>`<button class="chip ${on?'on':''}" data-act="npopt" data-k="${k}">${t}</button>`;
   sheet(`<div class="hd"><h2 style="margin:0">Ernährungsplan erstellen</h2><button class="x" data-act="close" aria-label="Schliessen">×</button></div>
   <p class="small mut">Die App stellt für jeden Tag vier Mahlzeiten zusammen und rechnet die Mengen auf deine Ziele (${nf(g.kcal||0,0)} kcal · P ${nf(g.p||0,0)} · KH ${nf(g.kh||0,0)} · F ${nf(g.f||0,0)}). Ziele änderst du im Reiter «Plan».</p>
   <p style="margin-top:14px"><b>So soll der Plan sein</b></p>
-  <div class="chips">${o('q',npQ(),'Qualitäts-Regeln')}${o('cheap',np.cheap,'Möglichst günstig')}${o('veg',np.veg,'Vegetarisch')}</div>
+  <div class="chips">${o('q',npQ(),'Qualitäts-Regeln')}${o('cheap',np.cheap,'Möglichst günstig')}</div>
   <p style="margin-top:14px"><b>Das mag ich nicht</b></p><p class="small mut">Antippen, dann kommt es in keinem Gericht mehr vor.</p>
   <div class="chips">${npFoods().map(n=>`<button class="chip ${no.includes(n)?'no':''}" data-act="npno" data-n="${esc(n)}">${esc(n.replace(' (roh)',''))}</button>`).join('')}</div>
   <button class="btn pri big" data-act="npgo" style="margin-top:16px">Plan erstellen</button>`)}
@@ -566,21 +566,29 @@ function weekList(){const m=new Map();for(let o=0;o<7;o++)for(const [,it] of gen
   return [...m.values()].sort((a,b)=>b.c-a.c).map(e=>({...e,amt:e.n==='Ei'?Math.round(e.gr/60)+' Stk':e.gr>=1000?nf(e.gr/1000,1)+' kg':Math.round(e.gr)+' g'}))}
 function weekSheet(){const l=weekList(),tot=l.reduce((a,e)=>a+e.c,0);
   sheet(`<div class="hd"><h2 style="margin:0">Wocheneinkauf</h2><button class="x" data-act="close" aria-label="Schliessen">×</button></div>
-  <p class="small mut">Alles für 7 Tage nach deinem Plan, rund CHF ${nf(tot,0)} (Richtpreise). Tippen öffnet das Produkt in der Migros-Suche, dort legst du es in den Warenkorb.</p>
+  <p class="small mut">Alles für 7 Tage nach deinem Plan, rund CHF ${nf(tot,0)} (Migros-Preise, Stand 14.12.2026). Tippen öffnet das Produkt in der Migros-Suche, dort legst du es in den Warenkorb.</p>
   <button class="btn" data-act="npcopy" style="margin-top:10px">Liste kopieren</button>
   <div class="list" style="margin-top:12px">${l.map(e=>`<a class="row" style="color:inherit;text-decoration:none" target="_blank" rel="noopener" href="https://www.migros.ch/de/search?query=${encodeURIComponent(e.n.replace(' (roh)',''))}"><div class="grow"><b>${esc(e.amt)} ${esc(e.n.replace(' (roh)',''))}</b><p class="small mut">ca. CHF ${e.c.toFixed(2)}</p></div><span>Migros ›</span></a>`).join('')}</div>`)}
 function genNplan(off){
   const g=S.cfg.goals,np=S.cfg.np||{},pick=np.pick||[0,0,0,0];if(off==null)off=dayOff();
-  const base=JSON.stringify([g.kcal,g.p,g.kh,g.f,pick,!!np.veg,npQ(),np.no,!!np.cheap]),key=base+off;if(npCache.k===key)return npCache.r;
+  const key=JSON.stringify([g.kcal,g.p,g.kh,g.f,pick,npQ(),np.no,!!np.cheap,off]);if(npCache.k===key)return npCache.r;
   const SI=[0,1,3,2];let res;
-  if(np.cheap){ // alle Kombinationen rechnen, die drei guenstigsten wechseln sich ab
-    if(npRank.k!==base){const L=SI.map(npList),all=[];for(const a of L[0])for(const b of L[1])for(const c of L[2])for(const d of L[3]){const r=npSolve([a,b,c,d].map((t,k)=>[SI[k],t.it]));all.push([r.reduce((x,[,it])=>x+it.reduce((y,i)=>y+i.c,0),0),r])}
-      npRank={k:base,l:all.sort((x,y)=>x[0]-y[0]).slice(0,3)}}
-    res=npRank.l[(pick[0]+off)%npRank.l.length][1];
-  }else res=npSolve(SI.map((si,k)=>{const l=npList(si);return [si,l[(pick[k]+off)%l.length].it]}));
+  if(np.cheap){const l=npCheapest();res=l[(pick[0]+off)%l.length][1]} // die drei guenstigsten Tage wechseln sich ab
+  else res=npSolve(SI.map((si,k)=>{const l=npList(si);return [si,l[(pick[k]+off)%l.length].it]}));
   npCache={k:key,r:res};return res;
 }
 let npRank={k:'',l:[]};
+function npCheapest(){const g=S.cfg.goals,np=S.cfg.np||{},base=JSON.stringify([g.kcal,g.p,g.kh,g.f,npQ(),np.no]),SI=[0,1,3,2]; // alle Kombinationen rechnen
+  if(npRank.k!==base){const L=SI.map(npList),all=[];for(const a of L[0])for(const b of L[1])for(const c of L[2])for(const d of L[3]){const r=npSolve([a,b,c,d].map((t,k)=>[SI[k],t.it]));all.push([r.reduce((x,[,it])=>x+it.reduce((y,i)=>y+i.c,0),0),r])}
+    npRank={k:base,l:all.sort((x,y)=>x[0]-y[0]).slice(0,3)}}
+  return npRank.l}
+function vSpar(all,cost){const np=S.cfg.np||{},top=all.flatMap(([,it])=>it).sort((a,b)=>b.c-a.c)[0],min=npCheapest()[0][0];
+  return `<div class="slot"><div class="sh"><b>So wird es günstiger</b></div><ul class="small">
+  ${!np.cheap&&cost-min>0.5?`<li>Mit «Möglichst günstig» kostet der Tag rund CHF ${min.toFixed(2)} statt ${cost.toFixed(2)}. <button class="btn sm pri" data-act="npcheap">Günstig rechnen</button></li>`:''}
+  ${top&&top.c>3?`<li>Teuerster Posten heute: ${esc(top.g)} ${esc(top.n.replace(' (roh)',''))} für rund CHF ${top.c.toFixed(2)}. Magst du ihn nicht zahlen, tippe ihn unter «Anpassen» weg.</li>`:''}
+  <li>Magerquark (CHF 2.60 pro kg), Eier, Rindsleber und Poulet liefern das Protein am günstigsten. Rindshuft, Entrecôte und Trockenfleisch kosten 50 bis 75 Franken pro kg.</li>
+  <li>Fleisch und Fisch in Grosspackung oder Aktion kaufen und portionsweise einfrieren.</li>
+  <li>Gemüse, Spinat und Beeren tiefgekühlt, Kartoffeln, Reis und Haferflocken im grossen Sack.</li></ul></div>`}
 function npSolve(slots){const g=S.cfg.goals;
   const M=['p','kh','f'],A=[[0,0,0],[0,0,0],[0,0,0]],fix=[0,0,0],R={P:0,C:1,F:2};
   for(const [,it] of slots)for(const [n,gr,r] of it){const f=FBN(n);M.forEach((m,mi)=>{const v=f[m]*gr/100;if(r==='x')fix[mi]+=v;else A[mi][R[r]]+=v})}
@@ -597,10 +605,11 @@ function npSolve(slots){const g=S.cfg.goals;
 function planItems(si){return (genNplan().find(r=>r[0]===si)||[,[]])[1].map(({n,g,kcal,p,kh,f})=>({n,g,kcal,p,kh,f}))}
 function vMplan(SL){const all=genNplan(),sum=k=>all.reduce((a,[,it])=>a+it.reduce((x,i)=>x+(+i[k]||0),0),0),g=S.cfg.goals,np=S.cfg.np||{};
   return `<details class="mplan" ${S.mpo?"open":""}><summary><b>Ernährungsplan</b><span class="mut">${nf(sum('kcal'),0)} kcal · P ${nf(sum('p'),0)} · KH ${nf(sum('kh'),0)} · F ${nf(sum('f'),0)}</span></summary>
-  <p class="small mut">Automatisch auf deine Ziele gerechnet (${nf(g.kcal||0,0)} kcal · P ${nf(g.p||0,0)} · KH ${nf(g.kh||0,0)} · F ${nf(g.f||0,0)}). Kostet rund CHF ${sum('c').toFixed(2)} pro Tag (Richtpreise). Jeder Wochentag hat andere Gerichte.</p>
+  <p class="small mut">Automatisch auf deine Ziele gerechnet (${nf(g.kcal||0,0)} kcal · P ${nf(g.p||0,0)} · KH ${nf(g.kh||0,0)} · F ${nf(g.f||0,0)}). Kostet rund CHF ${sum('c').toFixed(2)} pro Tag (Migros-Preise, Stand 14.12.2026). Jeder Wochentag hat andere Gerichte.</p>
   <div class="chips"><button class="chip" data-act="npmix">↻ Andere Gerichte</button><button class="chip" data-act="npsheet">Anpassen</button><button class="chip" data-act="npweek">Wocheneinkauf</button></div>
   ${all.map(([si,it])=>{const k=it.reduce((a,i)=>a+i.kcal,0),pp=it.reduce((a,i)=>a+i.p,0);return `<div class="slot"><div class="sh"><b>${SL[si]}</b><span class="mut">${nf(k,0)} kcal · P ${nf(pp,0)}</span><button class="btn sm pri" data-act="mplan" data-s="${si}">Gegessen</button></div><ul>${it.map(i=>`<li>${esc(i.g)} ${esc(i.n)}</li>`).join('')}</ul>${npQ()&&pp<30?'<p class="small" style="color:var(--acc2)">Unter 30 g Protein: mit Quark, Ei oder Fleisch ergänzen.</p>':''}</div>`}).join('')}
   ${npQ()?`<ul class="small mut" style="margin:8px 0 0 18px"><li>Protein zuerst: Milchprodukte, Eier, Fleisch, Fisch. Pflanzliches nur als Ergänzung.</li><li>Jede Mahlzeit 30 bis 40 g Protein, dazu gutes Fett. Kein Dauersnacken.</li><li>Braten in Butter oder Bratbutter. Öl (Oliven, Lein) nur kalt darüber.</li><li>Kohlenhydrate rund ums Training und nie allein essen.</li><li>Einmal pro Woche Leber («Andere Gerichte» bringt sie am Mittag).</li></ul>`:''}
+  ${vSpar(all,sum('c'))}
   <p class="small mut">Mengen roh gewogen, wo «roh» steht. Ändern sich deine Ziele, rechnet der Plan neu.</p></details>`}
 
 const recentFoods=()=>[...new Map(S.meals.slice().sort((a,b)=>b.t-a.t).flatMap(m=>m.items).map(i=>[i.n.toLowerCase(),i])).values()].slice(0,8);
@@ -1111,6 +1120,7 @@ document.addEventListener('click',e=>{
   else if(a==='gen')genPlanFromSheet();
   else if(a==='npmix'){S.cfg.np=S.cfg.np||{};S.cfg.np.pick=[0,1,2,3].map(()=>Math.floor(Math.random()*6));S.mpo=true;saveCfg();render()}
   else if(a==='npsheet')npSheet();
+  else if(a==='npcheap'){S.cfg.np=S.cfg.np||{};S.cfg.np.cheap=true;S.mpo=true;saveCfg();render();toast('Günstigster Plan gerechnet')}
   else if(a==='npweek')weekSheet();
   else if(a==='npopt'){const np=S.cfg.np=S.cfg.np||{},k=b.dataset.k;np[k]=k==='q'?!npQ():!np[k];b.classList.toggle('on');saveCfg()}
   else if(a==='npno'){const np=S.cfg.np=S.cfg.np||{},n=b.dataset.n;np.no=(np.no||[]).includes(n)?np.no.filter(x=>x!==n):[...(np.no||[]),n];b.classList.toggle('no');saveCfg()}
