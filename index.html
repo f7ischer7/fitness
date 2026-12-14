@@ -300,11 +300,11 @@ function put(col,id,data){
   if(mode==='db'){
     const key=col+'/'+id;
     queue[key]=(queue[key]||Promise.resolve()).then(()=>db.doc(key).set(JSON.parse(JSON.stringify(data)))).catch(()=>toast('Speichern fehlgeschlagen, bitte nochmals'));
-  }else localSave();
+  }else{localSave();if(mode==='srv')srvPut(col+'/'+id,clone(data))}
 }
 function del(col,id){
   if(mode==='db'){const key=col+'/'+id;queue[key]=(queue[key]||Promise.resolve()).then(()=>db.doc(key).delete()).catch(()=>toast('Löschen fehlgeschlagen'))}
-  else localSave();
+  else{localSave();if(mode==='srv')srvPut(col+'/'+id,null)}
 }
 function localSave(){LS.set('wo',S.wo);LS.set('meals',S.meals);LS.set('weights',S.weights);LS.set('cfg',S.cfg)}
 const saveWo=w=>put('workouts',w.id,w);
@@ -313,10 +313,51 @@ const docs=snap=>snap.docs.map(d=>({...d.data(),id:d.data().id||d.id}));
 function loadLocal(){S.wo=LS.get('wo',[]);S.meals=LS.get('meals',[]);S.weights=LS.get('weights',[]);S.cfg={...S.cfg,...LS.get('cfg',{})}}
 
 async function connect(){
-  mode='local';loadLocal();
+  mode=LS.get('srv',0)?'srv':'local';loadLocal();
   try{navigator.storage?.persist?.()}catch{}
   S.loaded=true;render();restoreRest();loadLib();
+  srvStart();
 }
+
+/* ---------- Abgleich mit dem eigenen Server (nur wenn die App von dort geladen ist) ---------- */
+// Alles bleibt zusätzlich auf dem Gerät gespeichert. Änderungen warten in OUT, bis der Server sie hat (auch ohne Netz).
+const OUT=LS.get('out',{}),SENT={};let syncT=0,syncBusy=false,syncAt=LS.get('syncAt',0);
+const outSave=()=>LS.set('out',OUT);
+const api=(path,o)=>fetch('api/'+path,o?{method:'POST',headers:{'Content-Type':'application/json','X-Fit':'1'},body:JSON.stringify(o)}:{cache:'no-store'});
+function srvPut(key,v){OUT[key]={v,ts:Date.now()};outSave();clearTimeout(syncT);syncT=setTimeout(sync,800)}
+function srvAll(ts){const q=(k,v)=>{if(!OUT[k])OUT[k]={v:clone(v),ts}};S.wo.forEach(w=>q('workouts/'+w.id,w));S.meals.forEach(m=>q('meals/'+m.id,m));S.weights.forEach(w=>q('weights/'+w.date,w));q('config/main',S.cfg);outSave()}
+function srvApply(docs){let ch=false;
+  for(const {k,v,ts} of docs){if(OUT[k]||SENT[k]===ts)continue;const i=k.indexOf('/'),col=k.slice(0,i),id=k.slice(i+1);ch=true;
+    if(col==='config'){if(v)S.cfg={...S.cfg,...v}}
+    else{const a=col==='workouts'?'wo':col,key=col==='weights'?'date':'id';if(!Array.isArray(S[a]))continue;S[a]=S[a].filter(x=>String(x[key])!==id);if(v)S[a].push(v)}}
+  return ch}
+async function sync(){if(mode!=='srv'||syncBusy||$('#lg'))return;syncBusy=true;
+  try{const sent=Object.keys(OUT).map(k=>({k,v:OUT[k].v,ts:OUT[k].ts}));
+    if(sent.length){const r=await api('data',{ops:sent});if(r.status===401){srvLogin();return}if(!r.ok)return;
+      for(const o of sent){SENT[o.k]=o.ts;if(OUT[o.k]&&OUT[o.k].ts===o.ts)delete OUT[o.k]}outSave()}
+    const r=await api('data?since='+LS.get('rev',0));if(r.status===401){srvLogin();return}if(!r.ok)return;
+    const d=await r.json(),ch=srvApply(d.docs);LS.set('rev',d.rev);syncAt=Date.now();LS.set('syncAt',syncAt);
+    if(ch){localSave();if(!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')&&$('#sheet').hidden)render()}
+  }catch{}finally{syncBusy=false}}
+async function srvStart(){let me=null;
+  try{const r=await api('me');if(r.ok&&(r.headers.get('content-type')||'').includes('json'))me=await r.json()}catch{return} // ohne Netz: weiterarbeiten, später abgleichen
+  if(!me||me.app!=='fitness'){mode='local';return} // Seite ohne Server (z.B. GitHub): nur dieses Gerät
+  LS.set('srv',1);mode='srv';if(me.auth)srvReady();else srvLogin()}
+function srvReady(){if(!LS.get('mig',0)){srvAll(1);LS.set('mig',1)} // erster Abgleich: was schon auf diesem Gerät ist, geht mit hoch
+  sync();if(!srvReady.on){srvReady.on=1;setInterval(sync,30000);addEventListener('online',sync);document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})}}
+function srvLogin(){mode='srv';if($('#lg'))return;const d=document.createElement('div');d.id='lg';
+  d.style.cssText='position:fixed;inset:0;z-index:999;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px';
+  d.innerHTML=`<form style="width:100%;max-width:340px;display:grid;gap:12px"><h2 style="margin:0">Fitness</h2><p class="small mut" style="margin:0">Bitte anmelden. Deine Daten liegen auf deinem Server und sind auf allen Geräten gleich.</p><input type="password" autocomplete="current-password" placeholder="Passwort" aria-label="Passwort" style="padding:13px;font-size:16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)"><button class="btn pri" type="submit">Anmelden</button><p class="small" id="lgm" style="margin:0;color:var(--acc2)"></p></form>`;
+  document.body.appendChild(d);
+  d.querySelector('form').onsubmit=async e=>{e.preventDefault();const m=$('#lgm');m.textContent='';
+    try{const r=await api('login',{pw:d.querySelector('input').value}),j=await r.json().catch(()=>({}));if(!r.ok){m.textContent=j.error||'Anmelden fehlgeschlagen';return}
+      d.remove();srvReady();toast('Angemeldet')}catch{m.textContent='Keine Verbindung zum Server'}}}
+function srvPwSheet(){sheet(`<div class="hd"><h2 style="margin:0">Passwort ändern</h2><button class="x" data-act="close" aria-label="Schliessen">×</button></div>
+  <p class="small mut">Mindestens 10 Zeichen. Andere Geräte müssen sich danach neu anmelden.</p>
+  <div class="goals"><label>Bisheriges Passwort<input type="password" id="pwa" autocomplete="current-password"></label><label>Neues Passwort<input type="password" id="pwn" autocomplete="new-password"></label></div>
+  <button class="btn pri" data-act="srvpwgo" style="margin-top:12px">Speichern</button>`)}
+async function srvPwGo(){try{const r=await api('pw',{alt:$('#pwa').value,neu:$('#pwn').value}),j=await r.json().catch(()=>({}));if(!r.ok){toast(j.error||'Nicht gespeichert');return}closeSheet();toast('Passwort geändert')}catch{toast('Keine Verbindung zum Server')}}
+async function srvOut(){try{await sync();await api('logout',{})}catch{}location.reload()}
 
 /* ---------- Logik: Vorschläge und Kraft ---------- */
 const e1=(w,r,id)=>id==='plank'?r:(w>0?w*(1+r/30):r);
@@ -708,8 +749,8 @@ function vPlan(){
   <p class="small mut" style="margin-top:8px">Faustregel Muskelaufbau: Protein 2 bis 2,2 g pro kg Körpergewicht, Fett mindestens 1 g pro kg, pro Mahlzeit 30 bis 40 g Protein, leichter Überschuss von 200 bis 300 kcal.</p>
   <h2>Übungsbibliothek</h2><p class="small mut" style="margin-bottom:8px">${EX.length+LIB.length} Kraftübungen. Tippen zeigt Bewegung und Verlauf.</p>
   <div id="libbox">${libHTML('exdetail')}</div>
-  <h2>Daten</h2><p class="small mut">Alles bleibt auf diesem iPhone gespeichert, nichts geht an einen Server. ${done().length} Trainings, ${S.meals.length} Mahlzeiten. Mach ab und zu eine Sicherung.</p>
-  <div class="chips"><button class="chip" data-act="exp">Sicherung speichern</button><label class="chip" style="display:inline-flex;align-items:center">Sicherung laden<input type="file" id="impfile" accept="application/json,.json" hidden></label><button class="chip" data-act="imppaste">Daten aus alter App einfügen</button></div>
+  <h2>Daten</h2><p class="small mut">${mode==='srv'?`Deine Daten liegen auf deinem eigenen Server und sind auf allen Geräten gleich. ${syncAt?'Letzter Abgleich '+new Date(syncAt).toLocaleString('de-CH',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'Noch nicht abgeglichen'}${Object.keys(OUT).length?', '+Object.keys(OUT).length+' Änderungen warten auf Netz':''}.`:'Alles bleibt auf diesem Gerät gespeichert, nichts geht an einen Server.'} ${done().length} Trainings, ${S.meals.length} Mahlzeiten. Mach ab und zu eine Sicherung.</p>
+  <div class="chips"><button class="chip" data-act="exp">Sicherung speichern</button><label class="chip" style="display:inline-flex;align-items:center">Sicherung laden<input type="file" id="impfile" accept="application/json,.json" hidden></label><button class="chip" data-act="imppaste">Daten aus alter App einfügen</button>${mode==='srv'?'<button class="chip" data-act="srvsync">Jetzt abgleichen</button><button class="chip" data-act="srvpw">Passwort ändern</button><button class="chip" data-act="srvout">Abmelden</button>':''}</div>
   <p class="small mut" style="margin-top:14px">Übungsliste: free-exercise-db (gemeinfrei). Produktdaten: Open Food Facts (ODbL).</p>`;
 }
 
@@ -1131,7 +1172,7 @@ function importData(txt){let d;try{d=JSON.parse(txt)}catch{toast('Das ist kein g
   S.wo=mg(S.wo,d.workouts,'id');S.meals=mg(S.meals,d.meals,'id');S.weights=mg(S.weights,d.weights,'date');
   if(d.config){const c=d.config;S.cfg={...S.cfg,...c,goals:{...S.cfg.goals,...(c.goals||{})},splits:{...(S.cfg.splits||{}),...(c.splits||{})},own:[...(c.own||[]),...(S.cfg.own||[])].slice(0,300)};
     if(!PRESETS[S.cfg.split]&&!S.cfg.splits?.[S.cfg.split])S.cfg.split='ppl'}
-  localSave();closeSheet();render();toast(`Übernommen: ${(d.workouts||[]).length} Trainings, ${(d.meals||[]).length} Mahlzeiten`)}
+  localSave();if(mode==='srv'){srvAll(1);srvPut('config/main',clone(S.cfg))}closeSheet();render();toast(`Übernommen: ${(d.workouts||[]).length} Trainings, ${(d.meals||[]).length} Mahlzeiten`)}
 
 function toast(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>el.hidden=true,3200)}
 function editSplit(){const k=S.cfg.split;S.cfg.splits=S.cfg.splits||{};if(!S.cfg.splits[k])S.cfg.splits[k]=clone(PRESETS[k]);return S.cfg.splits[k]}
@@ -1174,6 +1215,10 @@ document.addEventListener('click',e=>{
   else if(a==='gen')genPlanFromSheet();
   else if(a==='npmix'){S.cfg.np=S.cfg.np||{};S.cfg.np.pick=[0,1,2,3].map(()=>Math.floor(Math.random()*6));S.mpo=true;saveCfg();render()}
   else if(a==='npsheet')npSheet();
+  else if(a==='srvpw')srvPwSheet();
+  else if(a==='srvpwgo')srvPwGo();
+  else if(a==='srvout')srvOut();
+  else if(a==='srvsync'){sync().then(()=>{render();toast(Object.keys(OUT).length?'Keine Verbindung, Änderungen warten':'Abgeglichen')})}
   else if(a==='nprest')npRest();
   else if(a==='nprestadd'){const x=npRestL[+b.dataset.i],d=S.foodDay,it=x.it.map(({n,g,kcal,p,kh,f})=>({n,g,kcal,p,kh,f})),m={id:uid(),date:d,t:mealTime(d),text:'Plan',items:it,src:'plan'};S.meals.push(m);put('meals',m.id,m);closeSheet();render();toast(nf(x.kcal,0)+' kcal eingetragen')}
   else if(a==='nppmm'){S.cfg.np=S.cfg.np||{};S.cfg.np.pmm=b.dataset.v;saveCfg();npSheet()}

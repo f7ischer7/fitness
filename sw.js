@@ -6,6 +6,7 @@ self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.
 self.addEventListener('fetch',e=>{
   const u=new URL(e.request.url);
   if(e.request.method!=='GET')return;
+  if(u.pathname.includes('/api/'))return; // Abgleich mit dem Server: immer live
   if(u.hostname.includes('openfoodfacts'))return; // immer live
   if(u.hostname==='cdn.jsdelivr.net'){ // Bibliothek, Bilder, Scanner: einmal laden, dann offline
     e.respondWith(caches.open('fit-cdn').then(async c=>{const hit=await c.match(e.request);if(hit)return hit;const r=await fetch(e.request);if(r.ok)c.put(e.request,r.clone());return r}));
