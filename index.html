@@ -992,6 +992,10 @@ function parseFood(txt){
     if(m){n=+m[1];unit=m[2]||''}else{for(const [w,v] of Object.entries(NUMW))if(new RegExp('\\b'+w+'\\b').test(t)){n=v;break}}
     const f=findFood(t.replace(/\d+(\.\d+)?/g,' '));
     if(!f){miss.push(part);continue}
+    // Steht mehr da als das erkannte Lebensmittel (Sorte, Marke, Laden), ist ein bestimmtes Produkt gemeint: Suche mit Ladenprodukten zeigen statt raten
+    {const known=[...f.a,norm(f.n)].join(' ').split(/[^a-z]+/).filter(Boolean),STOP=/^(gross|klein|frisch|gekocht|gebraten|gegrillt|rohe?[rsn]?|bio|halb|ganz|etwas|noch|heute|portion|teller|stueck|scheibe|becher|glas|glaeser|dose|liter|gramm|natur|nature|eine?[rnms]?|zwei|drei|vier|fuenf|sechs|vom|von|der|die|das|den|dem|zum|zur|aus|fuer)/;
+      const extra=t.replace(/\d+(\.\d+)?\s*(kg|gr?|ml|dl|cl|l|el|tl|stk|x)?\b/g,' ').split(/[^a-z]+/).filter(w=>w.length>=4&&!STOP.test(w)&&!known.some(k=>k.startsWith(w)||w.startsWith(k)));
+      if(extra.length){miss.push(part);continue}}
     let g;
     if(unit==='kg'||unit==='l'||unit==='liter')g=n*1000;
     else if(unit==='dl')g=n*100;else if(unit==='cl')g=n*10;
@@ -1026,9 +1030,31 @@ function foodResults(q){
 function foodSearchSheet(q,note){
   sheet(`<div class="hd"><h2 style="margin:0">Lebensmittel suchen</h2><button class="x" data-act="close" aria-label="Schliessen">×</button></div>
   ${note?`<p class="small" style="color:var(--acc2);margin-bottom:6px">${esc(note)}</p>`:''}
-  <input id="fq" value="${esc(q)}" placeholder="z.B. Skyr, Lachs, Brot" autocomplete="off" aria-label="Lebensmittel suchen">
-  <div class="fres" id="fres">${foodResults(q)}</div>`);
+  <input id="fq" value="${esc(q)}" placeholder="z.B. Skyr, Lachs, Mokka Joghurt Migros" autocomplete="off" aria-label="Lebensmittel suchen">
+  <div class="fres" id="fres">${foodResults(q)}</div>
+  <div class="fres" id="fres2"></div>`);
+  offSearch(q,0);
 }
+/* Produkte aus dem Laden: Live-Suche in Open Food Facts (Schweiz), Migros zuerst */
+const OFFC=new Map();let offN=0,offT=0,offL=[];
+const offTxt=v=>(Array.isArray(v)?v.join(', '):String(v||'')).replace(/\b[a-z]{2}:/g,'');
+function offSearch(q,wait=700){clearTimeout(offT);const box=()=>$('#fres2');
+  const term=String(q||'').toLowerCase().replace(/\d+([.,]\d+)?\s*(g|kg|ml|dl|stk)?\b/g,' ').replace(/\bmigros\b/g,' ').replace(/\s+/g,' ').trim();
+  if(term.length<3){if(box())box().innerHTML='';return}
+  const gm=String(q).match(/(\d+)\s*(g|ml)\b/),g=gm?+gm[1]:0,my=++offN;
+  const show=l=>{if(my!==offN||!box())return;offL=l.map(x=>({...x,g:g||x.g}));
+    box().innerHTML=`<p class="small mut" style="margin:10px 0 4px">Produkte aus dem Laden (Migros zuerst)</p>`+(l.length?offL.map((x,i)=>`<button data-act="fpickoff" data-i="${i}"><span><b>${esc(x.n)}</b>${x.marke?' <small>'+esc(x.marke)+'</small>':''}<br><small>pro 100 g: ${Math.round(x.k100)} kcal · P ${nf(x.p100,1)} · KH ${nf(x.kh100,1)} · F ${nf(x.f100,1)}</small></span><span>›</span></button>`).join(''):'<p class="small mut">Kein Produkt gefunden. Strichcode scannen oder eigenes Lebensmittel anlegen.</p>')};
+  if(OFFC.has(term)){show(OFFC.get(term));return}
+  offT=setTimeout(async()=>{if(my!==offN||!box())return;box().innerHTML='<p class="small mut" style="margin:10px 0 4px">Suche Produkte ...</p>';
+    const F='code,product_name,product_name_de,product_name_fr,brands,stores,nutriments,serving_quantity';
+    const get=async u=>{const r=await fetch(u);if(!r.ok)throw 0;const d=await r.json();return d.products||d.hits||[]};
+    let ps;try{ps=await get('https://world.openfoodfacts.org/cgi/search.pl?search_simple=1&action=process&json=1&page_size=30&tagtype_0=countries&tag_contains_0=contains&tag_0=switzerland&fields='+F+'&search_terms='+encodeURIComponent(term))}
+    catch{try{ps=await get('https://search.openfoodfacts.org/search?page_size=30&fields='+F+'&q='+encodeURIComponent(term+' countries:"en:switzerland"'))}
+      catch{if(my===offN&&box())box().innerHTML='<p class="small mut" style="margin:10px 0 4px">Die Produktsuche ist gerade nicht erreichbar. Tippe nochmals oder scanne den Strichcode.</p>';return}}
+    const seen=new Set(),l=ps.map(p=>{const nu=p.nutriments||{},k=+nu['energy-kcal_100g']||(+nu.energy_100g?+nu.energy_100g/4.184:0),n=String(p.product_name_de||p.product_name||p.product_name_fr||'').trim(),st=offTxt(p.brands)+' '+offTxt(p.stores);
+      return {n:n.slice(0,60),marke:offTxt(p.brands).split(',')[0].trim().slice(0,40),k100:k,p100:+nu.proteins_100g||0,kh100:+nu.carbohydrates_100g||0,f100:+nu.fat_100g||0,g:Math.round(+p.serving_quantity||100),quelle:'off',code:String(p.code||''),mig:/migros|m-budget|m-classic|\baha\b|v-love|farmer|alnatura|you\b/i.test(st)?1:0}})
+      .filter(x=>x.n&&x.k100>0&&x.k100<950&&x.k100<=(x.p100*4+x.kh100*4+x.f100*9)*1.6+30&&!seen.has(x.n+x.marke)&&seen.add(x.n+x.marke)).sort((a,b)=>b.mig-a.mig).slice(0,15);
+    OFFC.set(term,l);show(l)},wait)}
 function ownFoodSheet(name,code){
   const f=(k,l,v)=>`<label>${l}<input id="of${k}" inputmode="decimal" value="${v}"></label>`;
   sheet(`<div class="hd"><h2 style="margin:0">Eigenes Lebensmittel</h2><button class="x" data-act="close" aria-label="Schliessen">×</button></div>
@@ -1204,6 +1230,7 @@ document.addEventListener('click',e=>{
   else if(a==='wdetail'){const x=S.wo.find(y=>y.id===b.dataset.id);if(x)sheet(`<div class="hd"><h2 style="margin:0">${esc(x.name)}</h2><button class="x" data-act="close" aria-label="Schliessen">×</button></div><p class="mut">${dLabel(x.date)} · ${Math.round((x.end-x.start)/60000)} Min.</p><div class="list" style="margin-top:12px">${x.ex.map(y=>`<div class="row"><div style="width:56px;flex:none">${figSVG(y.id)}</div><div class="grow"><b>${esc(exm(y.id)?.n)}</b><p class="small">${y.sets.map(s=>`${nf(s.w)}×${s.r}`).join(', ')}</p></div></div>`).join('')}</div><button class="btn sm" data-act="wdel" data-id="${esc(x.id)}" style="margin-top:16px">Training löschen</button>`)}
   else if(a==='wdel'){if(b.dataset.sure){S.wo=S.wo.filter(y=>y.id!==b.dataset.id);del('workouts',b.dataset.id);closeSheet();render()}else{b.dataset.sure=1;b.textContent='Wirklich löschen? Nochmals tippen'}}
   else if(a==='scanx'){S.scan=null;render()}
+  else if(a==='fpickoff'){const x=offL[+b.dataset.i];if(x){closeSheet();S.scan={n:x.n,marke:x.marke,k100:x.k100,p100:x.p100,kh100:x.kh100,f100:x.f100,g:x.g,quelle:'off',code:x.code};S.view='food';render()}}
   else if(a==='scan')openScanner();
   else if(a==='scanclose'){stopScanner();closeSheet()}
   else if(a==='codego'){const v=($('#codein')?.value||'').replace(/\D/g,'');if(v.length>=8)lookupCode(v)}
@@ -1254,7 +1281,7 @@ document.addEventListener('submit',e=>{
   if(e.target.id==='ff')addFood($('#ftxt').value);
   if(e.target.id==='wf'){const kg=num($('#wkg').value);if(!(kg>30&&kg<300)){toast('Gewicht in kg eingeben');return}const d=S.foodDay,x={id:d,date:d,kg};S.weights=S.weights.filter(y=>y.date!==d).concat(x);put('weights',d,x);render();toast(nf(kg)+' kg gespeichert')}
 });
-document.addEventListener('input',e=>{if(e.target.id==='libq'){S.libQ=e.target.value;S.libN=60;clearTimeout(S.libT);S.libT=setTimeout(renderLib,150);return}if(e.target.id==='fq'){clearTimeout(S.fqT);S.fqT=setTimeout(()=>{const r=$('#fres');if(r)r.innerHTML=foodResults(e.target.value)},120);return}if(e.target.id==='sg'&&S.scan){const g=+String(e.target.value).replace(',','.')||0,b=document.querySelector('[data-act=scanadd]');if(b)b.textContent=nf(S.scan.k100*g/100,0)+' kcal eintragen'}});
+document.addEventListener('input',e=>{if(e.target.id==='libq'){S.libQ=e.target.value;S.libN=60;clearTimeout(S.libT);S.libT=setTimeout(renderLib,150);return}if(e.target.id==='fq'){clearTimeout(S.fqT);S.fqT=setTimeout(()=>{const r=$('#fres');if(r)r.innerHTML=foodResults(e.target.value)},120);offSearch(e.target.value);return}if(e.target.id==='sg'&&S.scan){const g=+String(e.target.value).replace(',','.')||0,b=document.querySelector('[data-act=scanadd]');if(b)b.textContent=nf(S.scan.k100*g/100,0)+' kcal eintragen'}});
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.id==='impfile'){const f=t.files&&t.files[0];t.value='';if(f)f.text().then(importData);return}
