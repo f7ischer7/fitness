@@ -526,7 +526,7 @@ const NT={
 // Fett aus Butter, Ei, Fisch, Oel nur kalt. Kohlenhydrate langsam und nie allein. Kein Pulver, nichts Frittiertes.
 const NTQ={
  0:[{veg:1,it:[['Ei',180,'P'],['Vollkornbrot',80,'C'],['Tomate',100,'x'],['Butter',10,'F']]},
-    {veg:1,it:[['Magerquark',250,'P'],['Haferflocken',50,'C'],['Beeren',100,'x'],['Mandeln',15,'F']]},
+    {veg:1,it:[['Halbfettquark',250,'P'],['Haferflocken',50,'C'],['Beeren',100,'x'],['Mandeln',15,'F']]},
     {veg:1,it:[['Hüttenkäse',250,'P'],['Vollkornbrot',80,'C'],['Ei',120,'x'],['Butter',10,'F']]},
     {veg:1,it:[['Skyr',250,'P'],['Haferflocken',50,'C'],['Banane',120,'x'],['Mandeln',15,'F']]}],
  1:[{it:[['Rindshuft (roh)',200,'P'],['Kartoffeln',300,'C'],['Gemüse',200,'x'],['Butter',10,'F']]},
@@ -534,25 +534,26 @@ const NTQ={
     {it:[['Rindsleber (roh)',150,'P'],['Kartoffeln',300,'C'],['Salat',150,'x'],['Butter',10,'F']]},
     {veg:1,it:[['Ei',240,'P'],['Kartoffeln',300,'C'],['Spinat',150,'x'],['Butter',10,'F']]},
     {veg:1,it:[['Hüttenkäse',250,'P'],['Reis (roh)',70,'C'],['Gemüse',200,'x'],['Olivenöl',10,'F']]}],
- 3:[{veg:1,it:[['Magerquark',250,'P'],['Banane',120,'C'],['Mandeln',15,'F']]},
+ 3:[{veg:1,it:[['Halbfettquark',250,'P'],['Banane',120,'C'],['Mandeln',15,'F']]},
     {veg:1,it:[['Skyr',250,'P'],['Apfel',150,'C'],['Mandeln',15,'F']]},
     {it:[['Trockenfleisch',60,'P'],['Vollkornbrot',60,'C'],['Hartkäse',30,'F']]}],
  2:[{it:[['Lachs',180,'P'],['Kartoffeln',250,'C'],['Brokkoli',200,'x'],['Butter',5,'F']]},
     {it:[['Weisser Fisch',200,'P'],['Reis (roh)',60,'C'],['Gemüse',200,'x'],['Olivenöl',10,'F']]},
     {it:[['Rindssteak (roh)',200,'P'],['Süsskartoffeln',250,'C'],['Salat',150,'x'],['Leinöl',5,'F']]},
-    {veg:1,it:[['Magerquark',250,'P'],['Kartoffeln',300,'C'],['Salat',150,'x'],['Leinöl',10,'F']]},
+    {veg:1,it:[['Halbfettquark',250,'P'],['Kartoffeln',300,'C'],['Salat',150,'x'],['Leinöl',10,'F']]},
     {veg:1,it:[['Ei',180,'P'],['Kartoffeln',250,'C'],['Salat',150,'x'],['Butter',5,'F']]}]};
 const npQ=()=>(S.cfg.np||{}).q!==false;
 const FBN=n=>FOODS.find(f=>f.n===n);
 let npCache={k:'',r:null};
 // Preise CHF pro kg: migros.ch am 14.12.2026, jeweils guenstiges passendes Produkt. Geschaetzt: Skyr, Gemuese und alles nur aus der Vorlage ohne Qualitaets-Regeln
-const PR={'Ei':8.8,'Vollkornbrot':7.8,'Tomate':2.5,'Butter':14,'Magerquark':2.6,'Haferflocken':1.4,'Beeren':5.1,'Mandeln':10,'Hüttenkäse':9.3,'Skyr':7,'Banane':2.5,'Rindshuft (roh)':59,'Kartoffeln':1.6,'Gemüse':5,'Pouletbrust (roh)':15,'Reis (roh)':3,'Olivenöl':8.8,'Rindsleber (roh)':10.5,'Salat':5,'Spinat':4,'Apfel':2.6,'Trockenfleisch':75,'Hartkäse':17,'Lachs':23.8,'Brokkoli':3.6,'Weisser Fisch':22.4,'Rindssteak (roh)':50,'Süsskartoffeln':6.9,'Leinöl':21,'Trutenbrust (roh)':19.7,'Müesli':6,'Erdnussbutter':10,'Gurke':4,'Avocado':10,'Tofu':10,'Vollkornteigwaren (roh)':3.5,'Tomatensauce':4,'Linsen (roh)':5,'Feta':15,'Proteinpulver':35,'Reiswaffel':10,'Quinoa':9};
+const PR={'Ei':8.8,'Vollkornbrot':7.8,'Tomate':2.5,'Butter':14,'Magerquark':2.6,'Halbfettquark':6.2,'Haferflocken':1.4,'Beeren':5.1,'Mandeln':10,'Hüttenkäse':9.3,'Skyr':7,'Banane':2.5,'Rindshuft (roh)':59,'Kartoffeln':1.6,'Gemüse':5,'Pouletbrust (roh)':15,'Reis (roh)':3,'Olivenöl':8.8,'Rindsleber (roh)':10.5,'Salat':5,'Spinat':4,'Apfel':2.6,'Trockenfleisch':75,'Hartkäse':17,'Lachs':23.8,'Brokkoli':3.6,'Weisser Fisch':22.4,'Rindssteak (roh)':50,'Süsskartoffeln':6.9,'Leinöl':21,'Trutenbrust (roh)':19.7,'Müesli':6,'Erdnussbutter':10,'Gurke':4,'Avocado':10,'Tofu':10,'Vollkornteigwaren (roh)':3.5,'Tomatensauce':4,'Linsen (roh)':5,'Feta':15,'Proteinpulver':35,'Reiswaffel':10,'Quinoa':9};
 const dayOff=()=>(new Date(S.foodDay+'T12:00').getDay()+6)%7;
 const PMM=()=>FOODS.filter(f=>f.n.startsWith('Prep My Meal: '));
-function npList(si){const np=S.cfg.np||{},no=np.no||[],ok=t=>!t.it.some(i=>no.includes(i[0]));
+function npList(si,ch){const np=S.cfg.np||{},no=np.no||[],ok=t=>!t.it.some(i=>no.includes(i[0]));
   if((si===1&&np.pmm)||(si===2&&np.pmm==='b')){const l=PMM().filter(f=>!no.includes(f.n)).map(f=>({it:[[f.n,100,'x']]}));if(l.length)return l}
-  let l=(npQ()?NTQ:NT)[si].filter(ok);
-  if(!l.length)l=[...NTQ[si],...NT[si]].filter(ok);
+  const sw=t=>ch||np.cheap?{...t,it:t.it.map(i=>i[0]==='Halbfettquark'?['Magerquark',i[1],i[2]]:i)}:t; // Guenstig-Modus: Magerquark statt Halbfettquark
+  let l=(npQ()?NTQ:NT)[si].map(sw).filter(ok);
+  if(!l.length)l=[...NTQ[si],...NT[si]].map(sw).filter(ok);
   if(!l.length)l=(npQ()?NTQ:NT)[si];
   return l}
 function npFoods(){return [...new Set([NTQ,NT].flatMap(o=>Object.values(o).flat().flatMap(t=>t.it.map(i=>i[0]))))].sort((a,b)=>a.localeCompare(b,'de'))}
@@ -579,12 +580,14 @@ function genNplan(off){
   const key=JSON.stringify([g.kcal,g.p,g.kh,g.f,pick,npQ(),np.no,!!np.cheap,np.pmm,off]);if(npCache.k===key)return npCache.r;
   const SI=[0,1,3,2];let res;
   if(np.cheap){const l=npCheapest(off);res=l[(pick[0]+off)%l.length][1]} // die drei guenstigsten Tage wechseln sich ab
-  else res=npSolve(SI.map((si,k)=>{const l=npList(si);return [si,l[(pick[k]+off)%l.length].it]}));
+  else{const L=SI.map(si=>npList(si)),ix=k=>(pick[k]+off)%L[k].length,dev=r=>{const t={p:0,kh:0,f:0};for(const [,it] of r)for(const i of it){t.p+=i.p;t.kh+=i.kh;t.f+=i.f}return Math.abs(t.p-g.p)+Math.abs(t.kh-g.kh)+Math.abs(t.f-g.f)};
+    let best=1e9; // Zwischenmahlzeit und Abendessen weiterdrehen, bis die Makros aufgehen (z.B. nicht zweimal Quark am Tag)
+    out:for(let a=0;a<L[2].length;a++)for(let b=0;b<L[3].length;b++){const r=npSolve(SI.map((si,k)=>[si,L[k][(ix(k)+(k===2?a:k===3?b:0))%L[k].length].it])),d=dev(r);if(d<best){best=d;res=r}if(d<=15)break out}}
   npCache={k:key,r:res};return res;
 }
 let npRank={k:'',l:[]};
 function npCheapest(off){const g=S.cfg.goals,np=S.cfg.np||{},pick=np.pick||[0,0,0,0],SI=[0,1,3,2];if(off==null)off=dayOff();const base=JSON.stringify([g.kcal,g.p,g.kh,g.f,npQ(),np.no,np.pmm,np.pmm?[pick,off]:0]); // alle Kombinationen rechnen
-  if(npRank.k!==base){const L=SI.map((si,k)=>{const l=npList(si);return np.pmm&&(si===1||(si===2&&np.pmm==='b'))?[l[(pick[k]+off)%l.length]]:l}),all=[]; // Fertiggerichte kosten alle gleich: sie wechseln reihum
+  if(npRank.k!==base){const L=SI.map((si,k)=>{const l=npList(si,1);return np.pmm&&(si===1||(si===2&&np.pmm==='b'))?[l[(pick[k]+off)%l.length]]:l}),all=[]; // Fertiggerichte kosten alle gleich: sie wechseln reihum
     for(const a of L[0])for(const b of L[1])for(const c of L[2])for(const d of L[3]){const r=npSolve([a,b,c,d].map((t,k)=>[SI[k],t.it]));all.push([r.reduce((x,[,it])=>x+it.reduce((y,i)=>y+i.c,0),0),r])}
     npRank={k:base,l:all.sort((x,y)=>x[0]-y[0]).slice(0,3)}}
   return npRank.l}
@@ -592,7 +595,7 @@ function vSpar(all,cost){const np=S.cfg.np||{},top=all.flatMap(([,it])=>it).sort
   return `<div class="slot"><div class="sh"><b>So wird es günstiger</b></div><ul class="small">
   ${!np.cheap&&cost-min>0.5?`<li>Mit «Möglichst günstig» kostet der Tag rund CHF ${min.toFixed(2)} statt ${cost.toFixed(2)}. <button class="btn sm pri" data-act="npcheap">Günstig rechnen</button></li>`:''}
   ${top&&top.c>3?`<li>Teuerster Posten heute: ${esc(top.g)} ${esc(top.n.replace(' (roh)',''))} für rund CHF ${top.c.toFixed(2)}. Magst du ihn nicht zahlen, tippe ihn unter «Anpassen» weg.</li>`:''}
-  <li>Magerquark (CHF 2.60 pro kg), Eier, Rindsleber und Poulet liefern das Protein am günstigsten. Rindshuft, Entrecôte und Trockenfleisch kosten 50 bis 75 Franken pro kg.</li>
+  <li>Magerquark (CHF 2.60 pro kg, Halbfettquark 6.20), Eier, Rindsleber und Poulet liefern das Protein am günstigsten. Rindshuft, Entrecôte und Trockenfleisch kosten 50 bis 75 Franken pro kg.</li>
   <li>Fleisch und Fisch in Grosspackung oder Aktion kaufen und portionsweise einfrieren.</li>
   <li>Gemüse, Spinat und Beeren tiefgekühlt, Kartoffeln, Reis und Haferflocken im grossen Sack.</li></ul></div>`}
 function npSolve(slots){const g=S.cfg.goals;
@@ -614,7 +617,7 @@ function vMplan(SL){const all=genNplan(),sum=k=>all.reduce((a,[,it])=>a+it.reduc
   <p class="small mut">Automatisch auf deine Ziele gerechnet (${nf(g.kcal||0,0)} kcal · P ${nf(g.p||0,0)} · KH ${nf(g.kh||0,0)} · F ${nf(g.f||0,0)}). Kostet rund CHF ${sum('c').toFixed(2)} pro Tag (Migros-Preise, Stand 14.12.2026). Jeder Wochentag hat andere Gerichte.</p>
   <div class="chips"><button class="chip" data-act="npmix">↻ Andere Gerichte</button><button class="chip" data-act="npsheet">Anpassen</button><button class="chip" data-act="npweek">Wocheneinkauf</button></div>
   ${all.map(([si,it])=>{const k=it.reduce((a,i)=>a+i.kcal,0),pp=it.reduce((a,i)=>a+i.p,0);return `<div class="slot"><div class="sh"><b>${SL[si]}</b><span class="mut">${nf(k,0)} kcal · P ${nf(pp,0)}</span><button class="btn sm pri" data-act="mplan" data-s="${si}">Gegessen</button></div><ul>${it.map(i=>`<li>${esc(i.g)} ${esc(i.n)}</li>`).join('')}</ul>${npQ()&&pp<30?'<p class="small" style="color:var(--acc2)">Unter 30 g Protein: mit Quark, Ei oder Fleisch ergänzen.</p>':''}</div>`}).join('')}
-  ${npQ()?`<ul class="small mut" style="margin:8px 0 0 18px"><li>Protein zuerst: Milchprodukte, Eier, Fleisch, Fisch. Pflanzliches nur als Ergänzung.</li><li>Jede Mahlzeit 30 bis 40 g Protein, dazu gutes Fett. Kein Dauersnacken.</li><li>Braten in Butter oder Bratbutter. Öl (Oliven, Lein) nur kalt darüber.</li><li>Kohlenhydrate rund ums Training und nie allein essen.</li><li>Einmal pro Woche Leber («Andere Gerichte» bringt sie am Mittag).</li></ul>`:''}
+  ${npQ()?`<ul class="small mut" style="margin:8px 0 0 18px"><li>Protein zuerst: Milchprodukte, Eier, Fleisch, Fisch. Pflanzliches nur als Ergänzung.</li><li>Milchprodukte nicht entrahmt: Halbfett- oder Rahmquark statt Magerquark (Magerquark nur im Modus «Möglichst günstig»).</li><li>Jede Mahlzeit 30 bis 40 g Protein, dazu gutes Fett. Kein Dauersnacken.</li><li>Braten in Butter oder Bratbutter. Öl (Oliven, Lein) nur kalt darüber.</li><li>Kohlenhydrate rund ums Training und nie allein essen.</li><li>Einmal pro Woche Leber («Andere Gerichte» bringt sie am Mittag).</li></ul>`:''}
   ${np.pmm?'<p class="small mut" style="margin-top:8px">Mit Fertiggerichten von Prep My Meal: bequem, aber nicht nach den Qualitäts-Regeln gekocht. Die übrigen Mahlzeiten gleichen Protein, Kohlenhydrate und Fett so gut wie möglich aus.</p>':''}
   ${vSpar(all,sum('c'))}
   <p class="small mut">Mengen roh gewogen, wo «roh» steht. Ändern sich deine Ziele, rechnet der Plan neu.</p></details>`}
