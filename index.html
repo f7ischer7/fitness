@@ -691,7 +691,7 @@ function vPlan(){
   <div id="libbox">${libHTML('exdetail')}</div>
   <h2>Daten</h2><p class="small mut">Alles bleibt auf diesem iPhone gespeichert, nichts geht an einen Server. ${done().length} Trainings, ${S.meals.length} Mahlzeiten. Mach ab und zu eine Sicherung.</p>
   <div class="chips"><button class="chip" data-act="exp">Sicherung speichern</button><label class="chip" style="display:inline-flex;align-items:center">Sicherung laden<input type="file" id="impfile" accept="application/json,.json" hidden></label><button class="chip" data-act="imppaste">Daten aus alter App einfügen</button></div>
-  <p class="small mut" style="margin-top:14px">Übungsbilder: free-exercise-db (gemeinfrei). Produktdaten: Open Food Facts (ODbL).</p>`;
+  <p class="small mut" style="margin-top:14px">Übungsliste: free-exercise-db (gemeinfrei). Produktdaten: Open Food Facts (ODbL).</p>`;
 }
 
 /* ---------- Blätter (Dialoge) ---------- */
@@ -1003,10 +1003,26 @@ const DEP=[['bench press','Bankdrücken'],['shoulder press','Schulterdrücken'],
 const DEW={barbell:'Langhantel',dumbbell:'Kurzhantel',dumbbells:'Kurzhanteln',cable:'Kabel',kettlebell:'Kettlebell',machine:'Maschine',smith:'Multipresse',band:'Band',bands:'Bänder',press:'Drücken',curl:'Curl',curls:'Curls',row:'Rudern',rows:'Rudern',squat:'Kniebeuge',squats:'Kniebeugen',lunge:'Ausfallschritt',lunges:'Ausfallschritte',raise:'Heben',raises:'Heben',extension:'Strecken',extensions:'Strecken',fly:'Fliegende',flyes:'Fliegende',flye:'Fliegende',crunch:'Crunch',crunches:'Crunches',incline:'Schrägbank',decline:'Negativbank',seated:'sitzend',standing:'stehend',lying:'liegend',kneeling:'kniend',reverse:'umgekehrt','one-arm':'einarmig','single-arm':'einarmig','two-arm':'beidarmig','one-leg':'einbeinig','single-leg':'einbeinig',alternating:'abwechselnd',alternate:'abwechselnd','close-grip':'eng','wide-grip':'breit',wide:'breit',narrow:'eng',grip:'Griff',triceps:'Trizeps',tricep:'Trizeps',biceps:'Bizeps',bicep:'Bizeps',chest:'Brust',shoulder:'Schulter',leg:'Bein',legs:'Beine',calf:'Waden',hip:'Hüfte',back:'Rücken',rear:'hintere',delt:'Schulter',side:'seitlich',front:'vorne',overhead:'über Kopf',behind:'hinter',neck:'Nacken',the:'',with:'mit',on:'auf',to:'zu',and:'und',a:'',an:'',bench:'Bank',ball:'Ball',floor:'Boden',bar:'Stange',rope:'Seil',jump:'Sprung',box:'Box',plate:'Hantelscheibe',shrug:'Schulterheben',shrugs:'Schulterheben',dips:'Dips',dip:'Dips',plank:'Unterarmstütz',twist:'Drehung',walk:'Gehen',hold:'Halten',high:'hoch',low:'tief',pulley:'Zug',straight:'gestreckt',arm:'Arm',arms:'Arme',palms:'Handflächen',up:'oben',down:'unten',weighted:'mit Gewicht',bodyweight:'Körpergewicht',flat:'flach',wrist:'Handgelenk',knee:'Knie',glute:'Po',ab:'Bauch',oblique:'schräge Bauchmuskeln',rotation:'Rotation',external:'Aussen',internal:'Innen',sumo:'Sumo',stance:'Stand',split:'Split',clean:'Umsetzen',snatch:'Reissen',jerk:'Stossen',hang:'hängend',hanging:'hängend',power:'Power',pullover:'Pullover',kickback:'Kickback',pull:'Ziehen',push:'Drücken'};
 function deName(en){let t=' '+en.toLowerCase().replace(/[()]/g,' ')+' ';for(const [a,b] of DEP)t=t.split(a).join(' @'+b+'@ ');
   return t.split(/\s+/).filter(Boolean).map(w=>w.startsWith('@')?w.replace(/@/g,''):(DEW[w]??w)).join(' ').replace(/\s+/g,' ').replace(/ - /g,' ').trim().replace(/^./,c=>c.toUpperCase())}
+// Strichfigur fuer jede Bibliotheks-Uebung: passende Grundbewegung aus EX nach Name, sonst nach Muskel
+const FIGR=[[/leg press|hack squat/,'beinpresse'],[/leg extension/,'beinstrecker'],[/leg curl|hamstring curl|glute.ham/,'beinbeuger'],[/calf|calves/,'waden'],
+ [/back extension|hyperextension|good morning|romanian|stiff.leg|pull.through|swing/,'rdl'],[/deadlift|clean|snatch|rack pull|high pull/,'kreuzheben'],
+ [/hip thrust|glute bridge|butt lift|hip raise|hip extension|glute kickback|donkey/,'hipthrust'],[/lunge|split squat|step.?up|bulgarian/,'ausfall'],
+ [/push.?up|pushup/,'liegestuetz'],[/plank|rollout|ab roller|mountain climber/,'plank'],[/dip/,'dips'],
+ [/pull.?up|chin.?up|chin|muscle up/,'klimmzug'],[/pulldown|pull.down/,'latzug'],[/upright row|shrug|face pull|reverse fl|rear delt|raise/,'seitheben'],
+ [/seated.*row|cable.*row|low row|row.*cable/,'seilrudern'],[/row/,'rudern'],
+ [/incline.*(press|fl)|(press|fl).*incline/,'schraeg'],[/bench press|floor press|chest press|fly|flye|crossover|pec deck|butterfly|pullover|guillotine/,'bank'],
+ [/crunch|sit.?up|twist|v.up|jackknife|jack.knife|cocoon|flutter|oblique|tuck|ab |abs|knee.*hip|leg pull.in|scissor|wood ?chop/,'crunch'],
+ [/shoulder press|military|overhead press|arnold|push press|jerk|handstand|press/,'schulter'],
+ [/tricep|pushdown|push.down|skull|extension|kickback|close.grip/,'trizeps'],[/curl/,'curl'],[/squat|thruster|jump|box|sled|wall sit/,'kniebeuge']];
+const FIGM={abdominals:'crunch',abductors:'hipthrust',adductors:'kniebeuge',biceps:'curl',calves:'waden',chest:'bank',forearms:'curl',glutes:'hipthrust',hamstrings:'rdl',lats:'latzug','lower back':'rdl','middle back':'rudern',neck:'seitheben',quadriceps:'kniebeuge',shoulders:'schulter',traps:'seitheben',triceps:'trizeps'};
+function figFor(x,eq){const n=' '+x.name.toLowerCase()+' ',b=EXM[(FIGR.find(r=>r[0].test(n))||[,FIGM[x.primaryMuscles?.[0]]||'kniebeuge'])[1]];
+  const pr=b.pr.filter(p=>p!=='bar'&&p!=='db'&&(!p.startsWith('cable')||eq==='Kabel'||eq==='Maschine'));
+  if(eq==='Langhantel'||eq==='SZ-Stange')pr.push('bar');else if(eq==='Kurzhantel'||eq==='Kettlebell')pr.push('db');
+  return {A:b.A,B:b.B,pr}}
 function libFrom(raw){
   LIB=[];for(const x of raw){if(!['strength','powerlifting','olympic weightlifting','strongman','plyometrics'].includes(x.category))continue;
     const id='x:'+x.id,eq=EQM[x.equipment]||'Andere',img=(x.images||[]).slice(0,2);if(img.length<2)continue;
-    const e={id,n:deName(x.name).replace(/@/g,''),en:x.name,g:MG[x.primaryMuscles?.[0]]||'Andere',eq,inc:eq==='Kurzhantel'?2:eq==='Maschine'?5:eq==='Körper'?2.5:eq==='Kettlebell'?4:2.5,t:x.mechanic==='compound'?'c':'i',pr:[],img:img.map(u=>LIBSRC+'exercises/'+u),how:x.instructions||null,lvl:x.level};
+    const e={id,n:deName(x.name).replace(/@/g,''),en:x.name,g:MG[x.primaryMuscles?.[0]]||'Andere',eq,inc:eq==='Kurzhantel'?2:eq==='Maschine'?5:eq==='Körper'?2.5:eq==='Kettlebell'?4:2.5,t:x.mechanic==='compound'?'c':'i',...figFor(x,eq),how:x.instructions||null,lvl:x.level};
     LIBM[id]=e;LIB.push(e)}
   LIB.sort((a,b)=>a.n.localeCompare(b.n,'de'));
 }
