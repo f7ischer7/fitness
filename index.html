@@ -498,12 +498,18 @@ function tickRest(){
 }
 
 /* ---------- Ansichten ---------- */
+/* Hinweis ganz oben: Gewicht von heute fehlt (einmal pro Tag wegklickbar), ab 14 Uhr auch: noch nichts gegessen eingetragen */
+function vNag(){const t=today();if(S.view==='plan'||LS.get('nag','')===t)return '';const lw=S.weights.slice().sort((a,c)=>a.date.localeCompare(c.date)).pop();
+  const w=!S.weights.some(x=>x.date===t),e=new Date().getHours()>=14&&!S.meals.some(m=>m.date===t);if(!w&&!e)return '';
+  return `<section class="fcard" style="border:1px solid var(--acc);margin-bottom:12px"><div class="sh"><b class="grow" style="flex:1">${w?'Heute noch nicht gewogen':'Heute noch nichts eingetragen'}</b><button class="x" data-act="nagx" aria-label="Für heute ausblenden">×</button></div>
+  ${w?`<form class="food-in" id="wq" style="margin:0"><input id="wqk" inputmode="decimal" placeholder="${lw?'zuletzt '+nf(lw.kg)+' kg':'Gewicht in kg'}" aria-label="Körpergewicht heute in kg"><button class="btn pri" type="submit">Speichern</button></form>`:''}
+  ${e?`<p class="small" style="margin:${w?'8px':'0'} 0 0">Du hast heute noch kein Essen eingetragen. ${S.view!=='food'?'<button class="btn sm" data-act="nagfood">Jetzt eintragen</button>':''}</p>`:''}</section>`}
 function render(){
   srvHead();
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===S.view));
   const v=$('#v');
   if(!S.loaded){v.innerHTML='<p class="mut" style="margin-top:20px"><span class="spin"></span> Lade Trainingsdaten …</p>';return}
-  v.innerHTML=S.view==='train'?vTrain():S.view==='prog'?vProg():S.view==='food'?vFood():vPlan();
+  v.innerHTML=vNag()+(S.view==='train'?vTrain():S.view==='prog'?vProg():S.view==='food'?vFood():vPlan());
   if(S.view==='prog')drawSparks();
   if(S.view==='food')drawW();
   if(reduce)document.querySelectorAll('svg.fig').forEach(s=>drawFig(s,1));
@@ -748,7 +754,7 @@ function vFood(){
     return `<button class="wd ${dd===d?'on':''}" data-act="fpick" data-d="${dd}" ${dd>today()?'disabled':''} aria-label="${dLabel(dd)}"><span>${'MDMDFSS'[i]}</span><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" class="${dd===today()&&!k?'dash':''}"/>${pc?`<circle cx="18" cy="18" r="15" class="fill" stroke-dasharray="${(pc*94.2).toFixed(1)} 94.2"/>`:''}</svg></button>`}).join('');
   let streak=0;for(let dd=kOf(today())?today():addDays(today(),-1);kOf(dd);dd=addDays(dd,-1))streak++;
   const slotOf=m=>{const h=new Date(m.t).getHours()+new Date(m.t).getMinutes()/60;return h<10.5?0:h<14.5?1:h>=17.5?2:3};
-  const SL=['Frühstück','Mittagessen','Abendessen','Snacks'];
+  const SL=['Frühstück','Mittagessen','Abendessen','Snacks'];const yd=addDays(S.foodDay,-1),yms=S.meals.filter(m=>m.date===yd);
   const mac=(lab,k)=>{const pc=g[k]?tot[k]/g[k]*100:0;return `<div><p>${lab}</p><div class="mv"><b>${nf(tot[k],0)} g</b> / ${nf(g[k]||0,0)}</div><span class="tr"><i class="${pc>105?'over':''}" style="width:${Math.min(100,pc)}%"></i></span></div>`};
   const pk=g.kcal?Math.min(100,tot.kcal/g.kcal*100):0;
   return `<div class="fhead"><button class="chip" data-act="fday" data-n="-1" aria-label="Tag zurück">‹</button><h2>${d===today()?'Heute':dLabel(d)}</h2><button class="chip" data-act="fday" data-n="1" ${d>=today()?'disabled style="opacity:.3"':''} aria-label="Tag vor">›</button></div>
@@ -758,12 +764,14 @@ function vFood(){
   <form class="food-in" id="ff"><input id="ftxt" placeholder="${S.slot!=null?SL[S.slot]+': ':''}z.B. 200 g Steak, 150 g Reis" autocomplete="off" aria-label="Was hast du gegessen?"><button type="button" class="btn scanb" data-act="scan" aria-label="Strichcode scannen"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 9v6M10 9v6M13 9v6M17 9v6"/></svg></button><button class="btn pri" type="submit">Eintragen</button></form>
   ${S.scanning?'<section class="fcard"><p><span class="spin"></span> Suche Produkt ...</p></section>':S.scan?vScan():''}
   <p class="small mut" style="margin-top:6px">Strichcode scannen oder frei schreiben, mehrere mit Komma: «200 g Poulet, 80 g Reis, 1 Banane». Unbekanntes suchst du in der Liste oder legst es selbst an.</p>
+  ${(S.cfg.fav||[]).length?`<div class="chips">${S.cfg.fav.map(f=>`<button class="chip" data-act="favadd" data-id="${esc(f.id)}" style="border:1px solid var(--acc)">★ ${esc(f.n)} · ${nf(mKcal(f.items),0)}</button>`).join('')}<button class="chip" data-act="favsheet">Verwalten</button></div>`:''}
   ${recent.length?`<div class="chips">${recent.map((i,k)=>`<button class="chip" data-act="again" data-k="${k}">+ ${esc(i.n)} ${esc(i.g||'')}</button>`).join('')}</div>`:''}
   <button class="btn big pri" data-act="npsheet" style="margin-top:14px">✦ Ernährungsplan erstellen</button>
   ${vMplan(SL)}
   <h2>Mahlzeiten</h2>
+  ${!ms.length&&yms.length?`<button class="btn" data-act="ycopy" data-s="-1" style="margin-bottom:10px">Ganzen Tag von gestern kopieren (${nf(yms.reduce((a,m)=>a+mKcal(m.items),0),0)} kcal)</button>`:''}
   <div class="slots">${SL.map((n,si)=>{const mm=ms.filter(m=>slotOf(m)===si),k=mm.reduce((a,m)=>a+m.items.reduce((x,i)=>x+(+i.kcal||0),0),0);
-   return `<div class="slot ${S.slot===si?'on':''}"><div class="sh"><b>${n}</b>${k?`<span class="mut">${nf(k,0)} kcal</span>`:''}<button class="btn sm" data-act="slot" data-s="${si}">Aufzeichnen</button></div>
+   return `<div class="slot ${S.slot===si?'on':''}"><div class="sh"><b>${n}</b>${k?`<span class="mut">${nf(k,0)} kcal</span>`:''}${mm.length?`<button class="btn sm" data-act="favsave" data-s="${si}" aria-label="Als eigene Mahlzeit speichern" title="Als eigene Mahlzeit speichern">★</button>`:yms.some(m=>slotOf(m)===si)?`<button class="btn sm" data-act="ycopy" data-s="${si}">Wie gestern</button>`:''}<button class="btn sm" data-act="slot" data-s="${si}">Aufzeichnen</button></div>
    ${mm.map(m=>{const mk=m.items.reduce((a,i)=>a+(+i.kcal||0),0);return `<div class="row meal"><div class="grow"><b>${esc(m.items.map(i=>i.n).join(', '))}</b><p class="it">${m.src==='telegram'?'Telegram · ':''}${m.items.map(i=>`${esc(i.g||'')} ${esc(i.n)}: P ${nf(+i.p||0,0)} / KH ${nf(+i.kh||0,0)} / F ${nf(+i.f||0,0)}`).join(' · ')}</p></div><b>${nf(mk,0)}</b><button class="x" data-act="mdel" data-id="${esc(m.id)}" aria-label="Eintrag löschen">×</button></div>`}).join('')}</div>`}).join('')}</div>
   <h2>Körpergewicht</h2>
   <form class="food-in" id="wf"><input id="wkg" inputmode="decimal" placeholder="${lw?'zuletzt '+nf(lw.kg)+' kg':'z.B. 82,4'}" aria-label="Körpergewicht in kg"><button class="btn" type="submit">Speichern</button></form>
@@ -872,6 +880,11 @@ function finish(){
    ${prList.length?`<div class="list" style="margin-top:12px">${prList.map(t=>`<p class="row">${esc(t)}</p>`).join('')}</div>`:'<p class="mut" style="margin-top:12px">Kein neuer Rekord heute. Die Vorschläge fürs nächste Mal sind schon berechnet.</p>'}
    <button class="btn big pri" data-act="close" style="margin-top:16px">Schliessen</button>`);
 }
+const mSlot=m=>{const x=new Date(m.t),h=x.getHours()+x.getMinutes()/60;return h<10.5?0:h<14.5?1:h>=17.5?2:3};
+const mKcal=it=>it.reduce((a,i)=>a+(+i.kcal||0),0);
+function favSheet(){const fv=S.cfg.fav||[];sheet(`<div class="hd"><h2 style="margin:0">Meine Mahlzeiten</h2><button class="x" data-act="close" aria-label="Schliessen">×</button></div>
+  <p class="small mut">Gespeicherte Mahlzeiten trägst du unter Ernährung mit einem Tipp ein. Neue speicherst du mit dem Stern neben einer eingetragenen Mahlzeit.</p>
+  ${fv.length?fv.map(f=>`<div class="row meal"><div class="grow"><b>${esc(f.n)}</b><p class="it">${f.items.map(i=>esc((i.g||'')+' '+i.n)).join(' · ')}</p></div><b>${nf(mKcal(f.items),0)}</b><button class="x" data-act="favdel" data-id="${esc(f.id)}" aria-label="Mahlzeit löschen">×</button></div>`).join(''):'<p class="mut">Noch keine gespeichert.</p>'}`)}
 function mealTime(d){const sl=S.slot;S.slot=null;if(sl!=null){const t=new Date(d+'T'+['08:00','12:30','19:00','16:00'][sl]);if(d===today()){const n=new Date(),h=n.getHours()+n.getMinutes()/60,ok=[h<10.5,h>=10.5&&h<14.5,h>=17.5,h>=14.5&&h<17.5][sl];if(ok)return Date.now()}return t.getTime()}return d===today()?Date.now():new Date(d+'T12:00').getTime()}
 function vScan(){const c=S.scan,g=+c.g||100,f=g/100;
   return `<section class="fcard scanc"><div class="sh"><b>${esc(c.n)}${c.marke?` <span class="mut">${esc(c.marke)}</span>`:''}</b><button class="x" data-act="scanx" aria-label="Verwerfen">×</button></div>
@@ -1334,6 +1347,17 @@ document.addEventListener('click',e=>{
   else if(a==='slot'){const v=+b.dataset.s;S.slot=S.slot===v?null:v;render();if(S.slot!=null){const i=$('#ftxt');i.scrollIntoView({block:'center'});i.focus()}}
   else if(a==='fday'){S.foodDay=addDays(S.foodDay,+b.dataset.n);if(S.foodDay>today())S.foodDay=today();render()}
   else if(a==='mdel'){S.meals=S.meals.filter(m=>m.id!==b.dataset.id);del('meals',b.dataset.id);render()}
+  else if(a==='favsave'){const si=+b.dataset.s,d=S.foodDay,items=S.meals.filter(m=>m.date===d&&mSlot(m)===si).flatMap(m=>m.items.map(i=>({...i})));if(!items.length)return;
+    const n=(prompt('Name für diese Mahlzeit, zum Beispiel «Mein Frühstück»:',['Mein Frühstück','Mein Mittagessen','Mein Abendessen','Mein Snack'][si])||'').trim().slice(0,40);if(!n)return;
+    S.cfg.fav=(S.cfg.fav||[]).filter(f=>f.n!==n).concat({id:uid(),n,slot:si,items});saveCfg();render();toast('«'+n+'» gespeichert')}
+  else if(a==='favadd'){const f=(S.cfg.fav||[]).find(x=>x.id===b.dataset.id);if(f){const d=S.foodDay;if(S.slot==null)S.slot=f.slot;const m={id:uid(),date:d,t:mealTime(d),text:f.n,items:f.items.map(i=>({...i})),src:'app'};S.meals.push(m);put('meals',m.id,m);render();toast(f.n+' eingetragen')}}
+  else if(a==='favsheet')favSheet();
+  else if(a==='nagx'){LS.set('nag',today());render()}
+  else if(a==='nagfood'){S.view='food';S.foodDay=today();render()}
+  else if(a==='favdel'){S.cfg.fav=(S.cfg.fav||[]).filter(f=>f.id!==b.dataset.id);saveCfg();render();favSheet()}
+  else if(a==='ycopy'){const si=+b.dataset.s,d=S.foodDay,y=addDays(d,-1),src=S.meals.filter(m=>m.date===y&&(si<0||mSlot(m)===si));
+    src.forEach(o=>{const x=new Date(o.t),m={id:uid(),date:d,t:new Date(d+'T'+pad(x.getHours())+':'+pad(x.getMinutes())).getTime(),text:o.text||'',items:o.items.map(i=>({...i})),src:'app'};S.meals.push(m);put('meals',m.id,m)});
+    render();if(src.length)toast(src.length+(src.length===1?' Eintrag':' Einträge')+' von gestern kopiert')}
   else if(a==='again'){const it=recentFoods()[+b.dataset.k];if(it){const d=S.foodDay,m={id:uid(),date:d,t:mealTime(d),text:it.g+' '+it.n,items:[{...it}],src:'app'};S.meals.push(m);put('meals',m.id,m);render();toast(it.n+' eingetragen')}}
   else if(a==='split'){S.cfg.split=b.dataset.k;saveCfg();render()}
   else if(a==='preset'){delete S.cfg.splits[S.cfg.split];saveCfg();render()}
@@ -1345,6 +1369,7 @@ $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()})
 document.addEventListener('submit',e=>{
   e.preventDefault();
   if(e.target.id==='ff')addFood($('#ftxt').value);
+  if(e.target.id==='wq'){const kg=num($('#wqk').value);if(!(kg>30&&kg<300)){toast('Gewicht in kg eingeben');return}const d=today(),x={id:d,date:d,kg};S.weights=S.weights.filter(y=>y.date!==d).concat(x);put('weights',d,x);render();toast(nf(kg)+' kg gespeichert')}
   if(e.target.id==='wf'){const kg=num($('#wkg').value);if(!(kg>30&&kg<300)){toast('Gewicht in kg eingeben');return}const d=S.foodDay,x={id:d,date:d,kg};S.weights=S.weights.filter(y=>y.date!==d).concat(x);put('weights',d,x);render();toast(nf(kg)+' kg gespeichert')}
 });
 document.addEventListener('input',e=>{if(e.target.id==='libq'){S.libQ=e.target.value;S.libN=60;clearTimeout(S.libT);S.libT=setTimeout(renderLib,150);return}if(e.target.id==='fq'){clearTimeout(S.fqT);S.fqT=setTimeout(()=>{const r=$('#fres');if(r)r.innerHTML=foodResults(e.target.value)},120);offSearch(e.target.value);return}if(e.target.id==='sg'&&S.scan){const g=+String(e.target.value).replace(',','.')||0,b=document.querySelector('[data-act=scanadd]');if(b)b.textContent=nf(S.scan.k100*g/100,0)+' kcal eintragen'}});
