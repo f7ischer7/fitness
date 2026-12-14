@@ -342,13 +342,13 @@ async function sync(){if(mode!=='srv'||syncBusy||$('#lg'))return;syncBusy=true;
   }catch{}finally{syncBusy=false}}
 async function srvStart(){let me=null;
   try{const r=await api('me');if(r.ok&&(r.headers.get('content-type')||'').includes('json'))me=await r.json()}catch{return} // ohne Netz: weiterarbeiten, später abgleichen
-  if(!me||me.app!=='fitness'){mode='local';return} // Seite ohne Server (z.B. GitHub): nur dieses Gerät
+  if(!me||me.app!=='fitness'){mode='local';onbCheck();return} // Seite ohne Server (z.B. GitHub): nur dieses Gerät
   LS.set('srv',1);mode='srv';if(me.auth){srvMe=me;if(me.name)LS.set('user',me.name);render();srvReady()}else srvLogin()}
 let srvMe={name:LS.get('user','')||'',admin:false};
 // Anderes Profil auf diesem Gerät: lokale Daten des vorherigen Profils entfernen, sonst würden sie vermischt
 function srvClear(){S.wo=[];S.meals=[];S.weights=[];S.cfg=clone(CFG0);for(const k in OUT)delete OUT[k];outSave();LS.set('rev',0);LS.set('mig',1);syncAt=0;LS.set('syncAt',0);localSave()}
 function srvReady(){if(!LS.get('mig',0)){srvAll(1);LS.set('mig',1)} // erster Abgleich: was schon auf diesem Gerät ist, geht mit hoch
-  sync();if(!srvReady.on){srvReady.on=1;setInterval(sync,30000);addEventListener('online',sync);document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})}}
+  sync().then(()=>{if(syncAt)onbCheck()});if(!srvReady.on){srvReady.on=1;setInterval(sync,30000);addEventListener('online',sync);document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})}}
 function srvLogin(){mode='srv';if($('#lg'))return;const d=document.createElement('div');d.id='lg';
   d.style.cssText='position:fixed;inset:0;z-index:999;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px';
   d.innerHTML=`<form style="width:100%;max-width:340px;display:grid;gap:12px"><h2 style="margin:0">Fitness</h2><p class="small mut" style="margin:0">Bitte anmelden. Deine Daten sind danach auf allen deinen Geräten gleich.</p><input id="lgn" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Name" aria-label="Name" value="${esc(LS.get('user','')||'')}" style="padding:13px;font-size:16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)"><input id="lgp" type="password" autocomplete="current-password" placeholder="Passwort" aria-label="Passwort" style="padding:13px;font-size:16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)"><button class="btn pri" type="submit">Anmelden</button><p class="small" id="lgm" style="margin:0;color:var(--acc2)"></p></form>`;
@@ -364,6 +364,36 @@ function srvPwSheet(){sheet(`<div class="hd"><h2 style="margin:0">Passwort ände
 async function srvPwGo(){try{const r=await api('pw',{alt:$('#pwa').value,neu:$('#pwn').value}),j=await r.json().catch(()=>({}));if(!r.ok){toast(j.error||'Nicht gespeichert');return}closeSheet();toast('Passwort geändert')}catch{toast('Keine Verbindung zum Server')}}
 async function srvOut(){await sync();if(Object.keys(OUT).length){toast('Noch nicht alles abgeglichen. Bitte mit Netz nochmals abmelden.');return}
   try{await api('logout',{})}catch{toast('Keine Verbindung zum Server');return}srvClear();LS.set('user','');location.reload()}
+/* Begrüssung: neues Profil ohne Daten gibt Körperdaten und Ziel an, daraus setzt die App Kalorien und Makros */
+function onbCalc(b,kg){const bmr=10*kg+6.25*b.cm-5*b.alter+(b.sex==='w'?-161:5),tdee=bmr*b.akt,adj={aufbau:250,recomp:-300,ab:-500}[b.ziel];
+  const kcal=Math.max(b.sex==='w'?1200:1500,Math.round((tdee+adj)/50)*50),p=Math.round(kg*2),f=Math.round(kg*1),kh=Math.max(0,Math.round((kcal-p*4-f*9)/4));
+  return {bmr,tdee,kcal,p,kh,f}}
+function onbCheck(){if(S.cfg.onb||$('#onb')||$('#lg')||S.meals.length||S.wo.length||S.weights.length||+(S.cfg.body||{}).cm)return;
+  const d=document.createElement('div');d.id='onb';const I='padding:13px;font-size:16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%;box-sizing:border-box';
+  d.style.cssText='position:fixed;inset:0;z-index:998;background:var(--bg);overflow:auto;padding:calc(24px + env(safe-area-inset-top)) 24px 40px';
+  const sel=(id,l,o)=>`<label class="small mut">${l}<select id="${id}" style="${I};margin-top:4px">${o.map(([v,t,s])=>`<option value="${v}" ${s?'selected':''}>${t}</option>`).join('')}</select></label>`;
+  const inp=(id,l,ph)=>`<label class="small mut">${l}<input id="${id}" inputmode="decimal" placeholder="${ph}" style="${I};margin-top:4px"></label>`;
+  d.innerHTML=`<form style="max-width:380px;margin:0 auto;display:grid;gap:12px"><h2 style="margin:0">Willkommen${srvMe.name?', '+esc(srvMe.name):''}</h2>
+  <p class="small mut" style="margin:0">Fünf Angaben, dann rechnet die App deine Kalorien und Makros. Du kannst alles später im Reiter «Plan» ändern.</p>
+  ${sel('obs','Geschlecht',[['m','Mann'],['w','Frau']])}${inp('oba','Alter','z.B. 35')}${inp('obc','Grösse in cm','z.B. 178')}${inp('obk','Gewicht in kg','z.B. 82,5')}
+  ${sel('obt','Alltag und Training',[[1.2,'Sitzend, kaum Sport'],[1.375,'Leicht aktiv, 1 bis 3x Sport'],[1.4,'Büro und 3 bis 4x Kraft',1],[1.55,'Aktiv, 4 bis 5x Sport'],[1.725,'Sehr aktiv, körperliche Arbeit']])}
+  ${sel('obz','Was ist dein Ziel?',[['ab','Abnehmen'],['recomp','Fett weg, Muskeln halten'],['aufbau','Zunehmen, Muskeln aufbauen']])}
+  <p class="small" id="obm" style="margin:0;color:var(--acc2)"></p><button class="btn pri" type="submit">Kalorien berechnen</button>
+  <button class="btn" type="button" id="obx">Später</button></form>`;
+  document.body.appendChild(d);
+  $('#obx').onclick=()=>{S.cfg.onb=1;saveCfg();d.remove()};
+  d.querySelector('form').onsubmit=e=>{e.preventDefault();const b={sex:$('#obs').value,alter:Math.round(num($('#oba').value)),cm:Math.round(num($('#obc').value)),akt:+$('#obt').value,ziel:$('#obz').value},kg=num($('#obk').value);
+    if(!(b.alter>=14&&b.alter<=99)){$('#obm').textContent='Bitte dein Alter eintragen (14 bis 99).';return}
+    if(!(b.cm>=120&&b.cm<=230)){$('#obm').textContent='Bitte deine Grösse in cm eintragen (120 bis 230).';return}
+    if(!(kg>30&&kg<300)){$('#obm').textContent='Bitte dein Gewicht in kg eintragen.';return}
+    const r=onbCalc(b,kg),t=today(),w={id:t,date:t,kg};
+    S.cfg.body={...(S.cfg.body||{}),...b};S.cfg.goals={...S.cfg.goals,kcal:r.kcal,p:r.p,kh:r.kh,f:r.f};S.cfg.onb=1;saveCfg();
+    S.weights=S.weights.filter(y=>y.date!==t).concat(w);put('weights',t,w);render();
+    d.innerHTML=`<div style="max-width:380px;margin:0 auto;display:grid;gap:12px"><h2 style="margin:0">Dein Tagesziel</h2>
+    <div class="fcard"><p><b class="kbig">${nf(r.kcal,0)} kcal</b></p><p>Protein ${r.p} g · Kohlenhydrate ${r.kh} g · Fett ${r.f} g</p></div>
+    <p class="small mut" style="margin:0">Dein Körper braucht zum Halten rund ${nf(r.tdee,0)} kcal pro Tag. ${b.ziel==='ab'?'Zum Abnehmen sind es 500 kcal weniger, das ergibt etwa ein halbes Kilo pro Woche.':b.ziel==='recomp'?'Für Fett weg und Muskeln halten sind es 300 kcal weniger.':'Zum Zunehmen sind es 250 kcal mehr, zusammen mit Krafttraining.'} Das ist eine Schätzung: Wiege dich regelmässig und passe die Ziele im Reiter «Plan» an.</p>
+    <button class="btn pri" id="obgo">Los geht's</button></div>`;
+    $('#obgo').onclick=()=>{d.remove();S.view='food';render()}}}
 /* Kopfzeile oben rechts: wer angemeldet ist. Tippen öffnet das Konto. */
 function srvHead(){const el=$('#sync');if(!el)return;const n=Object.keys(OUT).length;
   el.innerHTML=mode==='srv'?`<button data-act="srvacc" aria-label="Konto" style="display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 13px;border-radius:18px;background:var(--card);color:var(--ink);font-weight:600;font-size:14px"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>${esc(srvMe.name||'Anmelden')}${n?`<span style="width:8px;height:8px;border-radius:50%;background:var(--acc)" title="${n} Änderungen warten auf Netz"></span>`:''}</button>`:''}
