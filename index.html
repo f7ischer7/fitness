@@ -325,7 +325,7 @@ async function connect(){
 const OUT=LS.get('out',{}),SENT={};let syncT=0,syncBusy=false,syncAt=LS.get('syncAt',0);
 const outSave=()=>LS.set('out',OUT);
 const api=(path,o)=>fetch('api/'+path,o?{method:'POST',headers:{'Content-Type':'application/json','X-Fit':'1'},body:JSON.stringify(o)}:{cache:'no-store'});
-function srvPut(key,v){OUT[key]={v,ts:Date.now()};outSave();clearTimeout(syncT);syncT=setTimeout(sync,800)}
+function srvPut(key,v){OUT[key]={v,ts:Date.now()};outSave();srvHead();clearTimeout(syncT);syncT=setTimeout(sync,800)}
 function srvAll(ts){const q=(k,v)=>{if(!OUT[k])OUT[k]={v:clone(v),ts}};S.wo.forEach(w=>q('workouts/'+w.id,w));S.meals.forEach(m=>q('meals/'+m.id,m));S.weights.forEach(w=>q('weights/'+w.date,w));q('config/main',S.cfg);outSave()}
 function srvApply(docs){let ch=false;
   for(const {k,v,ts} of docs){if(OUT[k]||SENT[k]===ts)continue;const i=k.indexOf('/'),col=k.slice(0,i),id=k.slice(i+1);ch=true;
@@ -337,7 +337,7 @@ async function sync(){if(mode!=='srv'||syncBusy||$('#lg'))return;syncBusy=true;
     if(sent.length){const r=await api('data',{ops:sent});if(r.status===401){srvLogin();return}if(!r.ok)return;
       for(const o of sent){SENT[o.k]=o.ts;if(OUT[o.k]&&OUT[o.k].ts===o.ts)delete OUT[o.k]}outSave()}
     const r=await api('data?since='+LS.get('rev',0));if(r.status===401){srvLogin();return}if(!r.ok)return;
-    const d=await r.json(),ch=srvApply(d.docs);LS.set('rev',d.rev);syncAt=Date.now();LS.set('syncAt',syncAt);
+    const d=await r.json(),ch=srvApply(d.docs);LS.set('rev',d.rev);syncAt=Date.now();LS.set('syncAt',syncAt);srvHead();
     if(ch){localSave();if(!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')&&$('#sheet').hidden)render()}
   }catch{}finally{syncBusy=false}}
 async function srvStart(){let me=null;
@@ -364,6 +364,19 @@ function srvPwSheet(){sheet(`<div class="hd"><h2 style="margin:0">Passwort ände
 async function srvPwGo(){try{const r=await api('pw',{alt:$('#pwa').value,neu:$('#pwn').value}),j=await r.json().catch(()=>({}));if(!r.ok){toast(j.error||'Nicht gespeichert');return}closeSheet();toast('Passwort geändert')}catch{toast('Keine Verbindung zum Server')}}
 async function srvOut(){await sync();if(Object.keys(OUT).length){toast('Noch nicht alles abgeglichen. Bitte mit Netz nochmals abmelden.');return}
   try{await api('logout',{})}catch{toast('Keine Verbindung zum Server');return}srvClear();LS.set('user','');location.reload()}
+/* Kopfzeile oben rechts: wer angemeldet ist. Tippen öffnet das Konto. */
+function srvHead(){const el=$('#sync');if(!el)return;const n=Object.keys(OUT).length;
+  el.innerHTML=mode==='srv'?`<button data-act="srvacc" aria-label="Konto" style="display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 13px;border-radius:18px;background:var(--card);color:var(--ink);font-weight:600;font-size:14px"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>${esc(srvMe.name||'Anmelden')}${n?`<span style="width:8px;height:8px;border-radius:50%;background:var(--acc)" title="${n} Änderungen warten auf Netz"></span>`:''}</button>`:''}
+function srvAcc(){if(!srvMe.name||$('#lg')){srvLogin();return}const n=Object.keys(OUT).length;
+  sheet(`<div class="hd"><h2 style="margin:0">Konto</h2><button class="x" data-act="close" aria-label="Schliessen">×</button></div>
+  <p style="margin:0 0 4px">Angemeldet als <b>${esc(srvMe.name)}</b>${srvMe.admin?' <span class="mut">(Verwaltung)</span>':''}</p>
+  <p class="small mut">Deine Daten liegen auf dem Server und sind auf allen deinen Geräten gleich. ${syncAt?'Letzter Abgleich '+new Date(syncAt).toLocaleString('de-CH',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'Noch nicht abgeglichen'}${n?', '+n+' Änderungen warten auf Netz':''}.</p>
+  <div style="display:grid;gap:10px;margin-top:14px">
+  <button class="btn" data-act="srvsync">Jetzt abgleichen</button>
+  <button class="btn" data-act="srvpw">Passwort ändern</button>
+  ${srvMe.admin?'<button class="btn" data-act="srvusers">Profile verwalten (weitere Personen)</button>':''}
+  <button class="btn" data-act="srvout">Abmelden</button></div>
+  <p class="small mut" style="margin-top:12px">Abmelden entfernt deine Daten von diesem Gerät. Auf dem Server bleiben sie, nach dem Anmelden sind sie wieder da.</p>`)}
 /* Profile: nur die Verwaltung (erstes Profil) legt weitere an */
 async function srvUsers(msg){let l=[];try{const r=await api('users');if(!r.ok)throw 0;l=(await r.json()).users}catch{toast('Profile konnten nicht geladen werden');return}
   sheet(`<div class="hd"><h2 style="margin:0">Profile</h2><button class="x" data-act="close" aria-label="Schliessen">×</button></div>
@@ -456,6 +469,7 @@ function tickRest(){
 
 /* ---------- Ansichten ---------- */
 function render(){
+  srvHead();
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===S.view));
   const v=$('#v');
   if(!S.loaded){v.innerHTML='<p class="mut" style="margin-top:20px"><span class="spin"></span> Lade Trainingsdaten …</p>';return}
@@ -1263,6 +1277,7 @@ document.addEventListener('click',e=>{
   else if(a==='srvpwgo')srvPwGo();
   else if(a==='srvout')srvOut();
   else if(a==='srvusers')srvUsers();
+  else if(a==='srvacc')srvAcc();
   else if(a==='srvuadd')srvUserDo('users',{name:$('#pun').value,pw:$('#pup').value},'Profil angelegt');
   else if(a==='srvupw'){const pw=prompt('Neues Passwort für '+b.dataset.n+' (mindestens 10 Zeichen):');if(pw)srvUserDo('userpw',{id:+b.dataset.id,pw},'Passwort für '+b.dataset.n+' gesetzt')}
   else if(a==='srvudel'){if(b.dataset.sure)srvUserDo('userdel',{id:+b.dataset.id},'Profil '+b.dataset.n+' gelöscht');else{b.dataset.sure=1;b.textContent='Wirklich löschen? Alle Daten von '+b.dataset.n+' sind dann weg'}}
